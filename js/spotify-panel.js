@@ -2,12 +2,23 @@ import { lyricCard } from './lyrics.js';
 import {api, session, authorize, disconnect, redirect} from './spotify-api.js';
 
 const title = t => [t?.name, t?.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · ');
+const icons = {
+  link: 'M10 13a5 5 0 0 0 7 .3l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 11a5 5 0 0 0-7-.3l-3 3a5 5 0 0 0 7 7l1.5-1.5',
+  add: 'M3 5h13M3 11h10M3 17h7M18 13v8m-4-4h8',
+  expand: 'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',
+  shrink: 'M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6',
+  speaker: 'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+  device: 'M15 16H4V4h16v4M8 20h5m3-9h6v10h-6z',
+  check: 'M4 12l5 5L20 6',
+};
+const icon = key => `<svg class="sp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>`;
 export function openMusic(body, back, startView) {
   const panel = document.createElement('div');
   panel.className = 'sp-panel';
   panel.innerHTML = `
-    <header><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Web Player</button></header>
-    <div role="status"></div>
+    <header><b><i class="sp-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></i>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Web Player</button></header>
+    <div role="status" aria-live="polite"></div>
     <section id="setup" hidden>
       <h2>Spotify Connect</h2>
       <p>Use the Spotify desktop or phone app for playback. You can close the Spotify website.</p>
@@ -21,19 +32,20 @@ export function openMusic(body, back, startView) {
     </section>
     <section id="library" hidden>
       <div id="player">
-        <div class="sp-track"><img alt="" draggable="false" hidden referrerpolicy="no-referrer"><div><strong id="playing"></strong><small id="artist"></small></div></div>
+        <div class="sp-track"><img alt="" draggable="false" hidden referrerpolicy="no-referrer"><div><strong id="playing"></strong><small id="artist"></small></div><button class="sp-copy" title="Copy track link" aria-label="Copy track link" hidden>${icon('link')}</button></div>
         <div class="sp-line sp-seek"><small id="elapsed"></small><input id="seek" type="range" min="0" aria-label="Seek"><small id="duration"></small></div>
         <div class="sp-line transport"><button id="shuffle" aria-label="Shuffle" title="Shuffle"><svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 4-3m6-6c1-2 2-3 4-3h2m-3-3 3 3-3 3"/></svg></button><button id="previous" aria-label="Previous"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h2v16H4z M20 4 7 12l13 8z"/></svg></button><button id="play" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button><button id="next" aria-label="Next"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 4h2v16h-2z M4 4l13 8-13 8z"/></svg></button><button id="repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3"/></svg></button></div>
         <aside class="sp-lyrics"></aside>
       </div>
       <div id="options" hidden>
+        <div class="sp-device">${icon('device')}<div><small>Listening on</small><strong>Choose a device</strong></div></div>
         <div class="sp-line"><select aria-label="Playback device"></select><button id="devices">Refresh</button></div>
-        <div class="sp-line">Volume <input id="volume" type="range" min="0" max="100" aria-label="Volume"></div>
+        <div class="sp-line">${icon('speaker')}<input id="volume" type="range" min="0" max="100" aria-label="Volume"><output></output></div>
         <button id="logout">Disconnect</button>
       </div>
       <div id="browse" hidden>
-      <form id="search"><input type="text" required placeholder="Search songs" aria-label="Search songs"><button>Search</button></form>
-      <nav><button id="liked">Liked songs</button><button id="playlists">Playlists</button><button id="recent">Recently played</button></nav>
+      <form id="search"><input type="text" required placeholder="Search songs or artists" aria-label="Search songs"><button title="Search" aria-label="Search">${icon('search')}</button></form>
+      <nav><button id="liked">Liked</button><button id="playlists">Playlists</button><button id="recent">Recent</button><button id="queue">Queue</button></nav>
       <div id="embed"></div><div id="results"></div><button id="more" hidden>Load more</button></div>
     </section>`;
   body.append(panel);
@@ -55,7 +67,14 @@ export function openMusic(body, back, startView) {
     panel.remove();
     back();
   }
+  let noticeTimer;
+  function notice(message) {
+    clearTimeout(noticeTimer);
+    info.textContent = message;
+    noticeTimer = setTimeout(() => { if (info.textContent === message) info.textContent = ''; }, 2400);
+  }
   function view(id) {
+    if (id === 'browse' && !$('#results').childElementCount && !sequence) run(() => load('me/player/recently-played'));
     for (const button of panel.querySelectorAll('[data-view]')) {
       const selected = button.dataset.view === id;
       button.setAttribute('aria-pressed', String(selected));
@@ -72,6 +91,22 @@ export function openMusic(body, back, startView) {
   }
   for (const input of panel.querySelectorAll('input[type=range]')) input.oninput = () => fill(input);
   const lyrics = lyricCard($('.sp-lyrics'), ms => run(() => command('seek?position_ms='+ms)));
+  const expand = document.createElement('button');
+  expand.className = 'sp-expand';
+  expand.title = expand.ariaLabel = 'Expand lyrics';
+  expand.innerHTML = icon('expand');
+  $('.sp-lyrics > div').append(expand);
+  expand.onclick = () => {
+    const full = panel.classList.toggle('reading');
+    expand.title = expand.ariaLabel = full ? 'Collapse lyrics' : 'Expand lyrics';
+    expand.innerHTML = icon(full ? 'shrink' : 'expand');
+    $('.ly-lines .current')?.scrollIntoView({block:'nearest'});
+  };
+  $('.sp-copy').onclick = () => run(async () => {
+    await navigator.clipboard.writeText('https://open.spotify.com/' + playback.item.uri.split(':').slice(1).join('/'));
+    notice('Track link copied');
+  });
+  $('#volume').addEventListener('input',()=>{ $('output').value = $('#volume').value + '%'; });
   let positionAt = 0;
   function progress() {
     const total = playback?.item?.duration_ms || 0;
@@ -95,6 +130,7 @@ export function openMusic(body, back, startView) {
   }
   let revision = 0, syncTimer;
   function controls(playing, shuffle, repeat = 'off') {
+    panel.classList.toggle('is-playing', !!playing);
     const play = $('#play');
     play.title = play.ariaLabel = playing ? 'Pause' : 'Play';
     play.querySelector('path').setAttribute('d', playing ? 'M6 4h4v16H6z M14 4h4v16h-4z' : 'M7 4v16l13-8z');
@@ -112,11 +148,17 @@ export function openMusic(body, back, startView) {
     positionAt = Date.now();
     $('#playing').textContent = p?.item?.name || 'Nothing playing';
     $('#artist').textContent = p?.item?.artists?.map(a => a.name).join(', ') || 'Choose a song in Library';
+    $('.sp-device strong').textContent = p?.device?.name || 'Choose a device';
+    $('.sp-copy').hidden = !/^spotify:(track|episode):[a-zA-Z0-9]+$/.test(p?.item?.uri);
+    $('#playing').title = title(p?.item);
     const art = $('.sp-track img');
     const src = p?.item?.album?.images?.[1]?.url || p?.item?.album?.images?.[0]?.url;
     art.hidden = !src?.startsWith('https://i.scdn.co/image/');
+    if (art.hidden) panel.style.removeProperty('--cover');
     if (!art.hidden && art.src !== src) {
+      art.onerror = () => { art.hidden = true; panel.style.removeProperty('--cover'); };
       art.onload = () => {
+        panel.style.setProperty('--cover', 'url(' + JSON.stringify(art.src) + ')');
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
           art.animate([{opacity:.45, transform:'scale(.96)'}, {opacity:1, transform:'none'}], {duration:220});
       };
@@ -129,6 +171,7 @@ export function openMusic(body, back, startView) {
     progress();
     if (!$('#volume').matches(':active,:focus')) $('#volume').value = p?.device?.volume_percent || 0;
     fill($('#volume'));
+    $('output').value = $('#volume').value + '%';
     if (p?.device?.id && !select.matches(':focus')) select.value = p.device.id;
   }
   async function command(action, body, method='PUT') {
@@ -188,11 +231,16 @@ export function openMusic(body, back, startView) {
     const el = document.createElement('div');
     el.className = 'sp-line';
     const name = document.createElement('a');
-    name.textContent = title(item);
+    name.title = title(item);
+    const heading = document.createElement('strong'), subtitle = document.createElement('small');
+    heading.textContent = item.name;
+    subtitle.textContent = item.artists?.map(a=>a.name).join(', ') || item.owner?.display_name || 'Playlist';
+    name.append(heading,subtitle);
     name.href = 'https://open.spotify.com/'+kind+'/'+id;
     name.target = '_blank'; name.rel = 'noopener';
     const play = document.createElement('button');
     play.textContent = 'Play';
+    play.title = 'Play on connected device';
     play.onclick = () => run(()=>{
       $('#embed').replaceChildren();
       return command('play',kind==='playlist'?{context_uri:uri}:{uris:[uri]}).then(() => view('player'));
@@ -213,17 +261,47 @@ export function openMusic(body, back, startView) {
       cover.alt = ''; cover.referrerPolicy = 'no-referrer'; cover.loading = 'lazy';
       cover.src = image;
       el.append(cover);
+    } else {
+      const tile = document.createElement('span');
+      tile.className = 'sp-tile';
+      tile.textContent = '♫';
+      el.append(tile);
     }
-    el.append(name,play,embed);
+    el.append(name,play);
+    if (kind === 'track') {
+      const add = document.createElement('button');
+      add.className = 'sp-add';
+      add.title = add.ariaLabel = 'Add to queue';
+      add.innerHTML = icon('add');
+      add.onclick = () => run(async () => {
+        add.disabled = true;
+        try {
+          await command('queue?uri=' + encodeURIComponent(uri), undefined, 'POST');
+          add.innerHTML = icon('check');
+          notice('Added to queue');
+          setTimeout(() => { add.innerHTML = icon('add'); }, 1500);
+        } finally { add.disabled = false; }
+      });
+      el.append(add);
+    }
+    el.append(embed);
     $('#results').append(el);
   }
   async function load(path, more=false) {
     const n = ++sequence;
     $('#more').hidden = true;
     if (!more) { page = 0; $('#results').replaceChildren(); }
-    const data = await api(path+(path.includes('?')?'&':'?')+'limit=10&offset='+page);
+    const isQueue = path === 'me/player/queue';
+    const filters = { liked:'me/tracks', playlists:'me/playlists', recent:'me/player/recently-played', queue:'me/player/queue' };
+    for (const b of panel.querySelectorAll('#browse nav button')) b.ariaPressed = String(filters[b.id] === path);
+    const results = $('#results');
+    if (!more) results.textContent = 'Loading…';
+    let data;
+    try { data = await api(isQueue ? path : path+(path.includes('?')?'&':'?')+'limit=10&offset='+page); }
+    catch (e) { if (n !== sequence) return; results.textContent = 'Could not load this list.'; throw e; }
     if (n !== sequence) return;
-    const list = data.tracks || data;
+    if (!more) { results.replaceChildren(); results.scrollTop = 0; }
+    const list = isQueue ? {items:data?.queue || []} : data?.tracks || data || {};
     for (const entry of list.items || []) if (entry) row(entry.track || entry);
     if (!$('#results').childElementCount) $('#results').textContent = 'No results';
     page += 10;
@@ -231,6 +309,7 @@ export function openMusic(body, back, startView) {
     click('#more',()=>load(path,true));
   }
   submit('#search',q=>load('search?type=track&q='+encodeURIComponent(q)));
+  click('#queue',()=>load('me/player/queue'));
   click('#liked',()=>load('me/tracks'));
   click('#recent',()=>load('me/player/recently-played'));
   click('#playlists',()=>load('me/playlists'));
@@ -239,7 +318,7 @@ export function openMusic(body, back, startView) {
     $('#setup').hidden = on;
     $('#library').hidden = $('header nav').hidden = !on;
     $('#exit').hidden = on;
-    view(['browse', 'options'].includes(startView) ? startView : 'player');
+    view(on && ['browse', 'options'].includes(startView) ? startView : 'player');
     if (!on) {
       $('#login input').value = (await chrome.storage.local.get('music:client'))['music:client'] || '';
       $('details').open = !$('#login input').value;

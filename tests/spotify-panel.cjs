@@ -21,12 +21,13 @@ if(u.hostname!=='api.spotify.com')return r.abort();
 calls.push([u.pathname,u.search,r.request().postData()]);
 if(r.request().method()!=='GET')return r.fulfill({status:204});
 const track={uri:'spotify:track:abc123',name:'Lakeside',artists:[{name:'River'}],duration_ms:200000};
-const json=u.pathname.endsWith('/devices')?{devices:[{id:'phone',name:'Mobile',is_active:true},{id:'desk',name:'PC'}]}:u.pathname.endsWith('/player')?{item:track,device:{id:'phone',volume_percent:60},progress_ms:15000,is_playing:true}:u.pathname.endsWith('/search')?{tracks:{items:[track]}}:{items:[{track}]};
+const json=u.pathname.endsWith('/queue')?{queue:[track]}:u.pathname.endsWith('/devices')?{devices:[{id:'phone',name:'Mobile',is_active:true},{id:'desk',name:'PC'}]}:u.pathname.endsWith('/player')?{item:track,device:{id:'phone',volume_percent:60},progress_ms:15000,is_playing:true}:u.pathname.endsWith('/search')?{tracks:{items:[track]}}:{items:[{track}]};
 return r.fulfill({json});
 });
 await p.goto('http://localhost/test.html');
 await p.evaluate(async()=>{
 const session={};
+Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}});
 Object.assign(chrome,{permissions:{request:async()=>true,contains:async()=>true,remove:async()=>true},
 storage:{session:{get:async()=>session,set:async o=>Object.assign(session,o),remove:async k=>delete session[k]},local:{get:async()=>({}),set:async()=>{}}},
 identity:{getRedirectURL:()=> 'https://example.chromiumapp.org/spotify', launchWebAuthFlow:async ({url})=>{
@@ -52,6 +53,11 @@ assert.ok(!calls.some(c=>c[0]==='/api/get'));
 await p.click('.ly-switch');
 await p.waitForSelector('.ly-lines .current');
 assert.equal(await p.textContent('.ly-lines .current'),'Current line');
+await p.click('.sp-copy');
+assert.equal(await p.evaluate(()=>window.copied),'https://open.spotify.com/track/abc123');
+await p.click('.sp-expand');
+assert.equal(await p.locator('.sp-panel.reading').count(),1);
+await p.click('.sp-expand');
 await p.click('.ly-lines button:text("Later line")');
 await p.waitForTimeout(150);
 assert.ok(calls.some(c=>c[1].includes('position_ms=50500')));
@@ -60,6 +66,11 @@ await p.waitForSelector('.ly-switch:text("Enable")');
 await p.click('[data-view=browse]');
 await p.fill('.sp-panel #search input','Lake');
 await p.click('.sp-panel #search button');
+await p.click('#results .sp-add');
+await p.waitForSelector('[role=status]:text("Added to queue")');
+assert.ok(calls.some(c=>c[0].endsWith('/queue') && c[1].includes('spotify%3Atrack%3Aabc123')));
+await p.click('#queue');
+await p.waitForSelector('#results strong:text("Lakeside")');
 await p.click('#results button:text("Play")');
 await p.click('[data-view=browse]');
 await p.click('#results button:text("In tab")');

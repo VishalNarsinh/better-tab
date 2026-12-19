@@ -1115,7 +1115,10 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   }
   function grid() {
     const b = bounds();
-    const { viewW, ratioX, ratioY, fitAcross, fullUnit, rows } = measure(b);
+    const { viewW, ratioX, ratioY: measuredY, fitAcross, fullUnit, rows } = measure(b);
+    // Preserve square grid cells in portrait mode, including the inter-cell gaps.
+    const portrait = gridOn() && getList().some(w => w.type === 'spotify' && w.size === '4x6');
+    const ratioY = portrait ? ratioX : measuredY;
     // Never smaller than the widgets already placed (e.g. after moving to a smaller screen),
     // so nothing is pushed on top of anything else; the extra just scrolls.
     let needX = 0, needY = 0;
@@ -1133,7 +1136,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     // Only once a 2×2 would drop below ~140px does it stop shrinking and get cut off instead.
     const fitW = viewW / (across + (across - 1) * ratioX);
     const fitH = (b.bottom - b.top) / (down + (down - 1) * ratioY);
-    const MIN = 140 / (2 + ratioX);
+    const MIN = portrait ? 0 : 140 / (2 + ratioX);
     const unit = Math.max(Math.min(fullUnit, fitW, fitH), Math.min(fullUnit, MIN));
     const gap = unit * ratioX, gapY = unit * ratioY; // between columns, between rows
     layer.style.setProperty('--wu', unit + 'px');
@@ -1472,7 +1475,10 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     menu.setAttribute('aria-label', 'Appearance');
     const rows = [
       ...(sizes.length > 1 ? [{
-        label: 'Size', choice: sizes, redraw: true, get: () => w.size,
+        label: 'Size', choice: w.type === 'spotify'
+          ? sizes.map(([id]) => [id, id.split('x').reverse().join('×')]) : sizes,
+        hint: w.type === 'spotify' ? 'Rows × columns · 6×4 is tall, 2×4 is wide' : undefined,
+        redraw: true, get: () => w.size,
         ...(type.dynamicSize ? { hint: 'Grows by itself when it fills up' } : {}),
         set: (v) => {
           // A folder can't shrink below the apps in it.

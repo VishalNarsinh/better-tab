@@ -36,6 +36,7 @@ async function checkTall() {
   const result = await widget.evaluate(w => {
     const panel = w.querySelector('.sp-panel');
     return {
+      ratio: w.offsetHeight / w.offsetWidth,
       size: w.classList.contains('size-4x6'),
       bottom: w.getBoundingClientRect().bottom,
       limit: document.querySelector('#dockStack').getBoundingClientRect().top - 14,
@@ -43,11 +44,11 @@ async function checkTall() {
       overflow: panel.scrollHeight - panel.clientHeight,
     };
   });
-  assert.ok(result.size && result.bottom <= result.limit + 1 && result.lyrics > 0 && result.overflow <= 1, JSON.stringify(result));
+  assert.ok(result.ratio > 1.45 && result.ratio < 1.6 && result.size && result.bottom <= result.limit + 1 && result.lyrics > 0 && result.overflow <= 1, JSON.stringify(result));
 }
-await resize('4×6');
+await resize('6×4');
 await checkTall();
-await resize('4×2');
+await resize('2×4');
 const edge = await widget.locator('.sp-edge.s').boundingBox();
 await p.mouse.move(edge.x + 60, edge.y + 3);
 await p.mouse.down();
@@ -63,6 +64,6 @@ for(const [width,height] of [[1440,900],[1366,768],[1280,720],[1366,650],[1536,6
   await checkTall();
 }
 assert.deepEqual(errors,[]);
-console.log('Spotify 4×6 menu, drag, reload and viewport checks passed.');
+console.log('Spotify 6×4 menu, drag, reload and viewport checks passed.');
 }finally{await b.close()}
 })()
