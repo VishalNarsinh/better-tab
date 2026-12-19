@@ -35,7 +35,7 @@ const nameShown = (w) => {
 export const WIDGET_SIZES = [['2x2', '2×2'], ['2x4', '2×4'], ['4x2', '4×2'], ['4x4', '4×4']];
 const LEGACY_SIZE = { s: '2x2', m: '4x2', l: '4x4', xl: '4x4', '6x4': '4x4' }; // 6×4 is gone: 4×4 is the largest
 const intermediate = { '2x3':[2,3], '3x2':[3,2], '3x3':[3,3], '3x4':[3,4], '4x3':[4,3] };
-const CELLS = { ...intermediate, '2x2': [2, 2], '2x4': [2, 4], '4x2': [4, 2], '4x4': [4, 4], '6x4': [6, 4] }; // [across, down]
+const CELLS = { '4x5':[4,5], '4x6':[4,6], ...intermediate, '2x2': [2, 2], '2x4': [2, 4], '4x2': [4, 2], '4x4': [4, 4], '6x4': [6, 4] }; // [across, down]
 // Laptop screens (MacBook Air 13", MacBook Pro 14", most 13–14" laptops: under 1600 points wide)
 // get a fixed 14 columns, so widgets aren't squeezed. Wider screens fit as many as before.
 const LAPTOP_W = 1600;
@@ -47,7 +47,7 @@ const FULL_TEXT = 'Widget space is full. Remove a widget to add another';
 const cellCount = (w) => { const [a, d] = CELLS[w.size] || CELLS['4x2']; return a * d; };
 const usedCells = (list, except) => list.reduce((n, x) => n + (x === except ? 0 : cellCount(x)), 0);
 // The sizes a widget type offers (optional `sizes` on its entry), in WIDGET_SIZES order.
-const sizesOf = (type) => WIDGET_SIZES.filter(([id]) => (WIDGET_TYPES[type]?.sizes ? WIDGET_TYPES[type].sizes.includes(id) : id !== '2x4'));
+const sizesOf = (type) => (type === 'spotify' ? [...WIDGET_SIZES,['4x5','4×5'],['4x6','4×6']] : WIDGET_SIZES).filter(([id]) => (WIDGET_TYPES[type]?.sizes ? WIDGET_TYPES[type].sizes.includes(id) : id !== '2x4'));
 function applySize(w) {
   if (LEGACY_SIZE[w.size]) w.size = LEGACY_SIZE[w.size];
   // Before sizes read columns × rows, "2x4" meant the wide size; those become 4x2 once.
@@ -1299,11 +1299,19 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   }
 
   // Size changes from the gear menu. False when the bigger size has no room.
+  function resizeGrid(g, w, rows) {
+    if (w.type !== 'spotify' || rows <= g.down || rows < 5) return g;
+    const b = bounds();
+    const minUnit = 140 / (2 + g.gap / g.unit);
+    return minUnit * (rows + (rows - 1) * g.gapY / g.unit) <= b.bottom - b.top
+      ? {...g, down:rows} : g;
+  }
+
   function resizeTo(w, size) {
     if (usedCells(getList(), w) + cellCount({ size }) > Math.max(capacity(), usedCells(getList()))) { showNoRoom(FULL_TEXT); return false; }
     if (!gridOn()) { w.size = size; return true; }
     const g = grid();
-    const p = spotFor(g, w, size);
+    const p = spotFor(resizeGrid(g, w, cellsOf(w, size)[1]), w, size);
     if (!p) { showNoRoom(); return false; }
     w.size = size; w.gx = p.x; w.gy = p.y;
     return true;
@@ -1840,11 +1848,11 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         const dy = north ? -1 : Number(side.includes('s'));
         const initial = { left: el.style.left, top: el.style.top };
         const budget = Math.max(capacity(), usedCells(getList())) - usedCells(getList(), w);
-        const span = n => Math.max(2, Math.min(4, Math.round(n)));
+        const span = (n,max=4) => Math.max(2, Math.min(max, Math.round(n)));
         const pid = e.pointerId;
         let pending, frame, latest;
         const width = cols * g.pitch - g.gap, height = rows * g.pitchY - g.gapY;
-        const limit = (n, pitch, gap) => Math.max(2 * pitch - gap, Math.min(4 * pitch - gap, n));
+        const limit = (n, pitch, gap, max=4) => Math.max(2 * pitch - gap, Math.min(max * pitch - gap, n));
         edge.setPointerCapture(pid);
         el.classList.add('sp-sizing');
         function move(ev) {
@@ -1855,13 +1863,14 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         function paint() {
           frame = 0;
           const px = limit(width + dx * (latest.clientX - e.clientX), g.pitch, g.gap);
-          const py = limit(height + dy * (latest.clientY - e.clientY), g.pitchY, g.gapY);
           const cw = span((px + g.gap) / g.pitch);
-          const ch = span((py + g.gapY) / g.pitchY);
+          const maxRows = cw === 4 ? 6 : 4;
+          const py = limit(height + dy * (latest.clientY - e.clientY), g.pitchY, g.gapY, maxRows);
+          const ch = span((py + g.gapY) / g.pitchY, maxRows);
           const size = cw + 'x' + ch;
           const gx = w.gx + (west ? cols - cw : 0);
           const gy = w.gy + (north ? rows - ch : 0);
-          if (cw * ch > budget || (snap && !fitsAt(g, taken, gx, gy, cw, ch))) {
+          if (cw * ch > budget || (snap && !fitsAt(resizeGrid(g, w, ch), taken, gx, gy, cw, ch))) {
             el.classList.add('sp-blocked');
             return;
           }
@@ -1896,7 +1905,8 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
             el.style.left = w.x * innerWidth + 'px';
             el.style.top = w.y * innerHeight + 'px';
             save();
-            cutEdges();
+            if (snap && (rows > 4 || cellsOf(w)[1] > 4)) render();
+            else cutEdges();
           } else {
             Object.assign(el.style, initial);
           }
@@ -2205,6 +2215,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const spec = WIDGET_TYPES[type];
     const w = { id: 'w_' + uid(), type, dock: 'free', sz: 2, data: spec.create() };
     if (spec.size) w.size = spec.size;
+    if (type === 'spotify') w.bg = 'own';
     if (spec.hideName) w.showName = false;
     applySize(w);
     if (usedCells(list) + cellCount(w) > capacity()) return showNoRoom(FULL_TEXT);

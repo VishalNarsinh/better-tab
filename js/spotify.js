@@ -23,7 +23,7 @@ async function player(tab) {
 export const spotify = {
   name: 'Spotify', description: 'Search your library and control Spotify directly in this widget.',
   icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4v13a4 4 0 1 1-2-3.46V3l14-2v14a4 4 0 1 1-2-3.46V5L9 6.5z"/></svg>',
-  size: '4x2', sizes: ['2x2','2x4','4x2','4x4'], hideName: true, theme: {},
+  size: '4x2', sizes: ['2x2','2x4','4x2','4x4','4x5','4x6'], hideName: true, theme: {},
   create: () => ({}),
   settings: ({data}) => [
     { label: 'Artwork', choice: [['auto','Auto'],['left','Left'],['right','Right'],['none','Off']],
@@ -147,7 +147,9 @@ export const spotify = {
       openMusic(body, () => { web.hidden = false; refresh(); }, data.start);
     };
     $('.mu-library').onclick = showPremium;
-    session().then(auth => { if (auth) showPremium(); }).catch(() => {});
+    Promise.all([session(), chrome.storage.local.get('music:client')]).then(([auth, saved]) => {
+      if (auth || saved['music:client'] || !enabled('spotify')) showPremium();
+    }).catch(() => {});
     history.onclick = () => showList(list.hidden);
     $('.mu-open').onclick = openPlayer;
     connect.onclick = async () => {

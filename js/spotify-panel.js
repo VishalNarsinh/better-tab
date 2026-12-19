@@ -1,3 +1,4 @@
+import { lyricCard } from './lyrics.js';
 import {api, session, authorize, disconnect, redirect} from './spotify-api.js';
 
 const title = t => [t?.name, t?.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · ');
@@ -5,15 +6,17 @@ export function openMusic(body, back, startView) {
   const panel = document.createElement('div');
   panel.className = 'sp-panel';
   panel.innerHTML = `
-    <header><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Back</button></header>
+    <header><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Web Player</button></header>
     <div role="status"></div>
     <section id="setup" hidden>
-      <h2>Connect your Premium account</h2>
+      <h2>Spotify Connect</h2>
+      <p>Use the Spotify desktop or phone app for playback. You can close the Spotify website.</p>
+      <details open><summary>Developer app setup</summary>
       <p>1. Create a Web API app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify developer dashboard</a>.</p>
       <p>2. Save this exact redirect URI in your app settings.</p>
       <input type="text" readonly id="callback" aria-label="Redirect URI">
       <p>3. Enter your Client ID. Keep the client secret private.</p>
-      <form id="login"><input type="text" placeholder="Client ID" required aria-label="Client ID"><button>Connect</button></form>
+      </details><form id="login"><input type="text" placeholder="Client ID" required aria-label="Client ID"><button>Connect</button></form>
       <p>Allow access to your library, playlists, recent plays and playback controls. Sign-in lasts for this browser session.</p>
     </section>
     <section id="library" hidden>
@@ -21,6 +24,7 @@ export function openMusic(body, back, startView) {
         <div class="sp-track"><img alt="" draggable="false" hidden referrerpolicy="no-referrer"><div><strong id="playing"></strong><small id="artist"></small></div></div>
         <div class="sp-line sp-seek"><small id="elapsed"></small><input id="seek" type="range" min="0" aria-label="Seek"><small id="duration"></small></div>
         <div class="sp-line transport"><button id="shuffle" aria-label="Shuffle" title="Shuffle"><svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 4-3m6-6c1-2 2-3 4-3h2m-3-3 3 3-3 3"/></svg></button><button id="previous" aria-label="Previous"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h2v16H4z M20 4 7 12l13 8z"/></svg></button><button id="play" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button><button id="next" aria-label="Next"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 4h2v16h-2z M4 4l13 8-13 8z"/></svg></button><button id="repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3"/></svg></button></div>
+        <aside class="sp-lyrics"></aside>
       </div>
       <div id="options" hidden>
         <div class="sp-line"><select aria-label="Playback device"></select><button id="devices">Refresh</button></div>
@@ -67,6 +71,7 @@ export function openMusic(body, back, startView) {
     input.style.setProperty('--fill', (100 * input.valueAsNumber / Number(input.max)) + '%');
   }
   for (const input of panel.querySelectorAll('input[type=range]')) input.oninput = () => fill(input);
+  const lyrics = lyricCard($('.sp-lyrics'), ms => run(() => command('seek?position_ms='+ms)));
   let positionAt = 0;
   function progress() {
     const total = playback?.item?.duration_ms || 0;
@@ -76,6 +81,7 @@ export function openMusic(body, back, startView) {
     fill($('#seek'));
     $('#elapsed').textContent = clock(position);
     $('#duration').textContent = clock(total);
+    lyrics(playback?.item,position);
   }
   $('#callback').value = redirect();
   $('#callback').onclick = e => e.target.select();
@@ -85,7 +91,7 @@ export function openMusic(body, back, startView) {
     for (const d of data.devices) {
       if (d.id && !d.is_restricted) select.add(new Option(d.name,d.id,false,d.is_active));
     }
-    if (select.length === 1) info.textContent = 'Open Spotify on a device, then refresh Devices.';
+    if (select.length === 1) info.textContent = 'Start Spotify on your computer or phone, then refresh Devices.';
   }
   let revision = 0, syncTimer;
   function controls(playing, shuffle, repeat = 'off') {
@@ -201,6 +207,13 @@ export function openMusic(body, back, startView) {
       $('#embed').replaceChildren(frame);
       frame.scrollIntoView({block:'nearest'});
     };
+    const image = item.album?.images?.at(-1)?.url || item.images?.at(-1)?.url;
+    if (image?.startsWith('https://i.scdn.co/image/')) {
+      const cover = new Image();
+      cover.alt = ''; cover.referrerPolicy = 'no-referrer'; cover.loading = 'lazy';
+      cover.src = image;
+      el.append(cover);
+    }
     el.append(name,play,embed);
     $('#results').append(el);
   }
@@ -229,6 +242,7 @@ export function openMusic(body, back, startView) {
     view(['browse', 'options'].includes(startView) ? startView : 'player');
     if (!on) {
       $('#login input').value = (await chrome.storage.local.get('music:client'))['music:client'] || '';
+      $('details').open = !$('#login input').value;
       return;
     }
     clearInterval(timer);
@@ -237,9 +251,9 @@ export function openMusic(body, back, startView) {
       if (!panel.isConnected) return clearInterval(timer);
       if (document.hidden) return;
       progress();
-      if (++ticks % 10) return;
+      if (++ticks % 40) return;
       if (!document.hidden && panel.isConnected) state().catch(e=>{ clearInterval(timer); info.textContent=e.message; });
-    },1000);
+    },250);
     await Promise.all([devices(),state()]);
   }
   submit('#login',async client=>{ await authorize(client); await start(); });

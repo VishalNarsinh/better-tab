@@ -10,6 +10,11 @@ await p.route('**/*',r=>{
 const u=new URL(r.request().url());
 if(u.pathname==='/test.html')return r.fulfill({contentType:'text/html',body:'<link rel=stylesheet href=styles.css><body></body>'});
 if(u.origin==='http://localhost')return r.fulfill({path:'.'+u.pathname});
+if(u.hostname==='lrclib.net'){
+  assert.equal(r.request().headers().authorization,undefined);
+  calls.push([u.pathname,u.search]);
+  return r.fulfill({json:{syncedLyrics:'[00:01.00]First line\n[00:12.00]Current line\n[00:50.50]Later line'}});
+}
 if(u.hostname==='accounts.spotify.com')return r.fulfill({json:{access_token:'fake',expires_in:3600,refresh_token:'test'}});
 if(u.hostname==='open.spotify.com')return r.fulfill({body:'Mock embed'});
 if(u.hostname!=='api.spotify.com')return r.abort();
@@ -33,13 +38,25 @@ document.body.innerHTML='<section class="widget type-spotify no-name" style="wid
 window.mount = (await import('./js/spotify.js')).spotify.mount;
 mount(document.querySelector('.w-body'));
 });
-await p.click('.mu-library');
+await p.waitForSelector('#login');
 assert.equal(await p.locator('dialog').count(),0);
 await p.fill('#login input','a'.repeat(32));
 await p.click('#login button');
 await p.waitForSelector('#playing:text("Lakeside")');
 await p.evaluate(()=>{const body=document.querySelector('.w-body');body.replaceChildren();mount(body)});
 await p.waitForSelector('#playing:text("Lakeside")');
+await p.locator('.widget').evaluate(el=>el.style.height='560px');
+await p.waitForSelector('.ly-switch');
+await p.waitForTimeout(600);
+assert.ok(!calls.some(c=>c[0]==='/api/get'));
+await p.click('.ly-switch');
+await p.waitForSelector('.ly-lines .current');
+assert.equal(await p.textContent('.ly-lines .current'),'Current line');
+await p.click('.ly-lines button:text("Later line")');
+await p.waitForTimeout(150);
+assert.ok(calls.some(c=>c[1].includes('position_ms=50500')));
+await p.click('.ly-switch');
+await p.waitForSelector('.ly-switch:text("Enable")');
 await p.click('[data-view=browse]');
 await p.fill('.sp-panel #search input','Lake');
 await p.click('.sp-panel #search button');
