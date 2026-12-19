@@ -1,0 +1,54 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+(async()=>{
+const b=await chromium.launch({executablePath:'/usr/bin/chromium'});
+try{
+const p=await b.newPage();
+p.setDefaultTimeout(3500);
+const errors=[],calls=[];
+p.on('pageerror',e=>errors.push(e.message));
+await p.route('**/*',r=>{
+const u=new URL(r.request().url());
+if(u.pathname==='/test.html')return r.fulfill({contentType:'text/html',body:'<link rel=stylesheet href=styles.css><body></body>'});
+if(u.origin==='http://localhost')return r.fulfill({path:'.'+u.pathname});
+if(u.hostname==='accounts.spotify.com')return r.fulfill({json:{access_token:'fake',expires_in:3600,refresh_token:'test'}});
+if(u.hostname==='open.spotify.com')return r.fulfill({body:'Mock embed'});
+if(u.hostname!=='api.spotify.com')return r.abort();
+calls.push([u.pathname,u.search,r.request().postData()]);
+if(r.request().method()!=='GET')return r.fulfill({status:204});
+const track={uri:'spotify:track:abc123',name:'Lakeside',artists:[{name:'River'}],duration_ms:200000};
+const json=u.pathname.endsWith('/devices')?{devices:[{id:'phone',name:'Mobile',is_active:true},{id:'desk',name:'PC'}]}:u.pathname.endsWith('/player')?{item:track,device:{id:'phone',volume_percent:60},progress_ms:15000,is_playing:true}:u.pathname.endsWith('/search')?{tracks:{items:[track]}}:{items:[{track}]};
+return r.fulfill({json});
+});
+await p.goto('http://localhost/test.html');
+await p.evaluate(async()=>{
+const session={};
+Object.assign(chrome,{permissions:{request:async()=>true,contains:async()=>true,remove:async()=>true},
+storage:{session:{get:async()=>session,set:async o=>Object.assign(session,o),remove:async k=>delete session[k]},local:{get:async()=>({}),set:async()=>{}}},
+identity:{getRedirectURL:()=> 'https://example.chromiumapp.org/spotify', launchWebAuthFlow:async ({url})=>{
+const q=new URL(url).searchParams;
+if(!q.get('code_challenge')||q.get('code_challenge_method')!=='S256')throw Error('PKCE');
+return q.get('redirect_uri')+'?code=fake&state='+q.get('state');
+}}});
+(await import('./js/spotify-panel.js')).openMusic();
+});
+await p.fill('#login input','a'.repeat(32));
+await p.click('#login button');
+await p.waitForSelector('#playing:text("Lakeside")');
+await p.fill('.sp-panel #search input','Lake');
+await p.click('.sp-panel #search button');
+await p.click('#results button:text("Play")');
+await p.click('#results button:text("In tab")');
+await p.waitForSelector('#embed iframe');
+for(const id of ['liked','playlists','recent','play','previous','next','shuffle','repeat'])await p.click('.sp-panel #'+id);
+for(const id of ['seek','volume'])await p.locator('.sp-panel #'+id).evaluate(e=>{e.value=42;e.dispatchEvent(new Event('change'))});
+await p.selectOption('.sp-panel select','desk');
+await p.waitForTimeout(200);
+await p.click('.sp-panel #logout');
+await p.waitForSelector('.sp-panel',{state:'detached'});
+console.log(calls.map(x=>x[0]+x[1]),errors);
+assert.ok(calls.some(x=>x[2]?.includes('spotify:track:abc123')));
+assert.ok(calls.some(x=>x[2]?.includes('desk')));
+assert.equal(await p.evaluate(async()=>!!await (await import('./js/spotify-api.js')).session()),false);
+assert.deepEqual(errors,[]);
+}finally{await b.close()}
+})()

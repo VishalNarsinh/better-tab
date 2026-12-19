@@ -25,11 +25,17 @@ No site access is granted at install. The manifest allows optional HTTPS request
 
 ### Spotify on the new tab
 
-Choose **+ → Widgets → Spotify → Allow Spotify**. Open the Spotify Web Player, sign in there and start a song. Keep the player tab open. The card shows the current title, artist, album image and elapsed time. Playback buttons mirror the controls Spotify makes available. The arrow brings the player to the front.
+Choose **+ → Widgets → Spotify**. The widget supports two independent connections.
 
-**Recent** opens a local list of up to eight tracks or episodes seen in this browser. Selecting a title opens it in Spotify. When the player is closed, **Reopen track** opens the last track. Spotify controls whether playback starts automatically and whether the position is restored. The widget cannot control the desktop or mobile app directly.
+**Premium Library** opens inside the new tab. Click **Library** and copy the redirect URI shown there. Create a Web API app at [Spotify for Developers](https://developer.spotify.com/dashboard), save that URI exactly, then enter the Client ID in the widget and click **Connect**. Never enter the client secret. Spotify must allow your account to use the app. The extension uses OAuth with PKCE. The public Client ID stays on this computer. Tokens expire with the browser session. **Disconnect** removes the session credentials and API permissions.
 
-The optional permission covers only open.spotify.com. Artwork loads from i.scdn.co. Listening history is excluded from exports. Removing the card hides it. Turn off **Settings → Privacy and access → Spotify Web Player** to stop monitoring and erase the list. Reload the player if Spotify changes accounts or the controls stop responding.
+Search for tracks or load liked songs, playlists and recent plays. **Play** sends playback to an available Spotify Connect device. Open Spotify on a phone or computer and refresh devices if the list is empty. Controls depend on device capabilities. **In tab** loads an official Spotify embed, which may offer previews only. Closing the panel stops the embed. Spotify Connect playback can continue independently.
+
+**Web Player controls** work separately. Choose **Allow Spotify**. Open the Spotify Web Player, sign in there and start a song. Keep the player tab open. The card shows the current title, artist, album image and elapsed time. Playback buttons mirror the controls Spotify makes available. The arrow brings the player to the front.
+
+**Recent** opens a local list of up to eight tracks or episodes seen in this browser. Selecting a title opens it in Spotify. When the player is closed, **Reopen track** opens the last track. Spotify controls whether playback starts automatically and whether the position is restored. Use Library for phone or computer controls.
+
+The Web Player permission covers open.spotify.com. Library separately requests accounts.spotify.com and api.spotify.com. Artwork loads from i.scdn.co. Listening history is excluded from exports. Removing the card hides it. Turn off **Settings → Privacy and access → Spotify Web Player** to stop monitoring and erase the list. Reload the player if Spotify changes accounts or the controls stop responding.
 
 ### Keyboard shortcuts
 

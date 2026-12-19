@@ -1,3 +1,4 @@
+import { openMusic } from './spotify-panel.js';
 import { changeAccess, enabled } from './access.js';
 
 const home = 'https://open.spotify.com/';
@@ -26,7 +27,7 @@ export const spotify = {
   mount(body) {
     body.innerHTML = `<div class="music">
       <div class="mu-back"></div>
-      <div class="mu-top"><b>Spotify</b><span role="status"></span><button class="mu-history">Recent</button></div>
+      <div class="mu-top"><b>Spotify</b><button class="mu-library">Library</button><span role="status"></span><button class="mu-history">Recent</button></div>
       <div class="mu-main">
         <div class="mu-art">♫<img alt="" referrerpolicy="no-referrer" hidden></div>
         <div class="mu-info"><strong></strong><div class="mu-artist"></div>
@@ -124,6 +125,7 @@ export const spotify = {
       finally { busy = false; }
     }
     art.onerror = () => { art.hidden = true; };
+    $(".mu-library").onclick = openMusic;
     history.onclick = () => showList(list.hidden);
     $('.mu-open').onclick = openPlayer;
     connect.onclick = async () => {
