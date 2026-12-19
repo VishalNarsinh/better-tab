@@ -25,9 +25,11 @@ No site access is granted at install. The manifest allows optional HTTPS request
 
 ### Spotify on the new tab
 
-Choose **+ → Widgets → Spotify**. The widget supports two independent connections.
+Choose **+ → Widgets → Spotify**. Drag the dotted grip at the top left to reposition the widget. Right-click the widget and choose **Appearance** to change the size (2×2, 2×4, 4×2 or 4×4) and theme (Glass, Spotify, Dark or Clear). Choose **Settings** to position or hide the artwork, choose the opening Premium view and toggle the artist, progress bar, shuffle and repeat controls. Each widget saves its own preferences.
 
-**Premium Library** runs directly in the widget. While signed in, the widget starts on **Player**. Use **Library** to browse and **Devices** for volume, device switching and disconnecting. To sign in for the first time, use the following steps. Click **Library** and copy the redirect URI shown there. Create a Web API app at [Spotify for Developers](https://developer.spotify.com/dashboard), save that URI exactly, then enter the Client ID in the widget and click **Connect**. Never enter the client secret. Spotify must allow your account to use the app. The extension uses OAuth with PKCE. The public Client ID stays on this computer. Tokens expire with the browser session or when Chrome reloads the extension. **Disconnect** removes the session credentials and API permissions.
+The widget supports two independent connections.
+
+**Premium Library** runs directly in the widget. While signed in, the widget starts on **Player** by default. Use **Library** to browse and **Devices** for volume, device switching and disconnecting. To sign in for the first time, use the following steps. Click **Library** and copy the redirect URI shown there. Create a Web API app at [Spotify for Developers](https://developer.spotify.com/dashboard), save that URI exactly, then enter the Client ID in the widget and click **Connect**. Never enter the client secret. Spotify must allow your account to use the app. The extension uses OAuth with PKCE. The public Client ID stays on this computer. Tokens expire with the browser session or when Chrome reloads the extension. **Disconnect** removes the session credentials and API permissions.
 
 Search for tracks or load liked songs, playlists and recent plays. **Play** sends playback to an available Spotify Connect device. Open Spotify on a phone or computer and refresh devices if the list is empty. Controls depend on device capabilities. **In tab** loads an official Spotify embed, which may offer previews only. Removing the widget stops the embed. Spotify Connect playback can continue independently.
 

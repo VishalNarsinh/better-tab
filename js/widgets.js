@@ -60,6 +60,7 @@ function applySize(w) {
 // Themes: a widget's own look, always called "Default" (optional `theme: {}` on its type, styled with
 // .widget.type-<id>.theme-own) and then Glass, Dark and Clear (`noClear: true` drops Clear).
 function themesOf(type) {
+  if (type === spotify) return [['glass','Glass'], ['own','Spotify'], ['dark','Dark'], ['clear','Clear']];
   return [...(type.theme ? [['own', 'Default']] : []), ['glass', 'Glass'], ['dark', 'Dark'], ...(type.noClear ? [] : [['clear', 'Clear']])];
 }
 function lookOf(w) {

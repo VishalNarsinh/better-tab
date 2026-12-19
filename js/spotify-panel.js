@@ -1,11 +1,11 @@
 import {api, session, authorize, disconnect, redirect} from './spotify-api.js';
 
 const title = t => [t?.name, t?.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · ');
-export function openMusic(body, back) {
+export function openMusic(body, back, startView) {
   const panel = document.createElement('div');
   panel.className = 'sp-panel';
   panel.innerHTML = `
-    <header><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Back</button></header>
+    <header><span class="sp-grip" title="Drag to move · Right-click for settings"></span><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Back</button></header>
     <div role="status"></div>
     <section id="setup" hidden>
       <h2>Connect your Premium account</h2>
@@ -18,9 +18,9 @@ export function openMusic(body, back) {
     </section>
     <section id="library" hidden>
       <div id="player">
-        <div class="sp-track"><img alt="" hidden referrerpolicy="no-referrer"><div><strong id="playing"></strong><small id="artist"></small></div></div>
-        <div class="sp-line"><small id="elapsed"></small><input id="seek" type="range" min="0" aria-label="Seek"><small id="duration"></small></div>
-        <div class="sp-line transport"><button id="shuffle">Shuffle</button><button id="previous" aria-label="Previous">◀◀</button><button id="play">Play</button><button id="next" aria-label="Next">▶▶</button><button id="repeat">Repeat</button></div>
+        <div class="sp-track"><img alt="" draggable="false" hidden referrerpolicy="no-referrer"><div><strong id="playing"></strong><small id="artist"></small></div></div>
+        <div class="sp-line sp-seek"><small id="elapsed"></small><input id="seek" type="range" min="0" aria-label="Seek"><small id="duration"></small></div>
+        <div class="sp-line transport"><button id="shuffle">Shuffle</button><button id="previous" aria-label="Previous"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h2v16H4z M20 4 7 12l13 8z"/></svg></button><button id="play">Play</button><button id="next" aria-label="Next"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 4h2v16h-2z M4 4l13 8-13 8z"/></svg></button><button id="repeat">Repeat</button></div>
       </div>
       <div id="options" hidden>
         <div class="sp-line"><select aria-label="Playback device"></select><button id="devices">Refresh</button></div>
@@ -62,12 +62,17 @@ export function openMusic(body, back) {
   for (const button of panel.querySelectorAll('[data-view]')) button.onclick = () => view(button.dataset.view);
   $('#exit').onclick = close;
   const clock = ms => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+  function fill(input) {
+    input.style.setProperty('--fill', (100 * input.valueAsNumber / Number(input.max)) + '%');
+  }
+  for (const input of panel.querySelectorAll('input[type=range]')) input.oninput = () => fill(input);
   let positionAt = 0;
   function progress() {
     const total = playback?.item?.duration_ms || 0;
     const extra = playback?.is_playing ? Date.now() - positionAt : 0;
     const position = Math.min(total, (playback?.progress_ms || 0) + extra);
     if (!$('#seek').matches(':active,:focus')) $('#seek').value = position;
+    fill($('#seek'));
     $('#elapsed').textContent = clock(position);
     $('#duration').textContent = clock(total);
   }
@@ -99,6 +104,7 @@ export function openMusic(body, back) {
     $('#volume').disabled = p?.device?.volume_percent == null || p.device.supports_volume === false;
     progress();
     if (!$('#volume').matches(':active,:focus')) $('#volume').value = p?.device?.volume_percent || 0;
+    fill($('#volume'));
     if (p?.device?.id && !select.matches(':focus')) select.value = p.device.id;
   }
   async function command(action, body, method='PUT') {
@@ -172,7 +178,7 @@ export function openMusic(body, back) {
     $('#setup').hidden = on;
     $('#library').hidden = $('header nav').hidden = !on;
     $('#exit').hidden = on;
-    view('player');
+    view(['browse', 'options'].includes(startView) ? startView : 'player');
     if (!on) {
       $('#login input').value = (await chrome.storage.local.get('music:client'))['music:client'] || '';
       return;

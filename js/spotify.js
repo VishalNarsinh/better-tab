@@ -23,20 +23,34 @@ async function player(tab) {
 export const spotify = {
   name: 'Spotify', description: 'Search your library and control Spotify directly in this widget.',
   icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4v13a4 4 0 1 1-2-3.46V3l14-2v14a4 4 0 1 1-2-3.46V5L9 6.5z"/></svg>',
-  size: '4x2', sizes: ['4x2','4x4'], hideName: true, theme: {},
+  size: '4x2', sizes: ['2x2','2x4','4x2','4x4'], hideName: true, theme: {},
   create: () => ({}),
-  mount(body) {
+  settings: ({data}) => [
+    { label: 'Artwork', choice: [['auto','Auto'],['left','Left'],['right','Right'],['none','Off']],
+      get: () => data.art || 'auto', set: v => { data.art = v; } },
+    { label: 'Open Premium on', choice: [['player','Player'],['browse','Library'],['options','Devices']],
+      get: () => data.start || 'player', set: v => { data.start = v; } },
+    { label: 'Show progress', get: () => data.progress !== false, set: v => { data.progress = v; } },
+    { label: 'Shuffle and repeat', get: () => data.extras !== false, set: v => { data.extras = v; } },
+    { label: 'Show artist', get: () => data.artist !== false, set: v => { data.artist = v; } },
+    { note: 'Drag the dotted grip to move. Right-click → Appearance changes size and theme.' },
+  ],
+  mount(body, {data = {}} = {}) {
+    body.dataset.art = data.art || 'auto';
+    body.classList.toggle('no-progress', data.progress === false);
+    body.classList.toggle('no-extras', data.extras === false);
+    body.classList.toggle('no-artist', data.artist === false);
     body.innerHTML = `<div class="music">
       <div class="mu-back"></div>
-      <div class="mu-top"><b>Spotify</b><button class="mu-library">Library</button><span role="status"></span><button class="mu-history">Recent</button></div>
+      <div class="mu-top"><span class="sp-grip" title="Drag to move · Right-click for settings"></span><b>Spotify</b><button class="mu-library">Library</button><span role="status"></span><button class="mu-history">Recent</button></div>
       <div class="mu-main">
         <div class="mu-art">♫<img alt="" referrerpolicy="no-referrer" hidden></div>
         <div class="mu-info"><strong></strong><div class="mu-artist"></div>
           <div class="mu-progress"><small></small><progress value="0" max="1"></progress><small></small></div>
           <div class="mu-controls">
-            <button data-action="prev" aria-label="Previous track">|◀</button>
+            <button data-action="prev" aria-label="Previous track"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h2v16H4z M20 4 7 12l13 8z"/></svg></button>
             <button data-action="toggle" aria-label="Play">▶</button>
-            <button data-action="next" aria-label="Next track">▶|</button>
+            <button data-action="next" aria-label="Next track"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 4h2v16h-2z M4 4l13 8-13 8z"/></svg></button>
             <button class="mu-open" aria-label="Open Spotify" title="Open Spotify">↗</button>
           </div>
           <button class="mu-connect"></button>
@@ -130,7 +144,7 @@ export const spotify = {
     const showPremium = () => {
       if (web.hidden) return;
       web.hidden = true;
-      openMusic(body, () => { web.hidden = false; refresh(); });
+      openMusic(body, () => { web.hidden = false; refresh(); }, data.start);
     };
     $('.mu-library').onclick = showPremium;
     session().then(auth => { if (auth) showPremium(); }).catch(() => {});
