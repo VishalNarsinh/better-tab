@@ -20,7 +20,7 @@ export function openMusic(body, back, startView) {
       <div id="player">
         <div class="sp-track"><img alt="" draggable="false" hidden referrerpolicy="no-referrer"><div><strong id="playing"></strong><small id="artist"></small></div></div>
         <div class="sp-line sp-seek"><small id="elapsed"></small><input id="seek" type="range" min="0" aria-label="Seek"><small id="duration"></small></div>
-        <div class="sp-line transport"><button id="shuffle">Shuffle</button><button id="previous" aria-label="Previous"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h2v16H4z M20 4 7 12l13 8z"/></svg></button><button id="play">Play</button><button id="next" aria-label="Next"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 4h2v16h-2z M4 4l13 8-13 8z"/></svg></button><button id="repeat">Repeat</button></div>
+        <div class="sp-line transport"><button id="shuffle" aria-label="Shuffle" title="Shuffle"><svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 4-3m6-6c1-2 2-3 4-3h2m-3-3 3 3-3 3"/></svg></button><button id="previous" aria-label="Previous"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h2v16H4z M20 4 7 12l13 8z"/></svg></button><button id="play" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button><button id="next" aria-label="Next"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 4h2v16h-2z M4 4l13 8-13 8z"/></svg></button><button id="repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3"/></svg></button></div>
       </div>
       <div id="options" hidden>
         <div class="sp-line"><select aria-label="Playback device"></select><button id="devices">Refresh</button></div>
@@ -57,6 +57,7 @@ export function openMusic(body, back, startView) {
       button.setAttribute('aria-pressed', String(selected));
       $('#' + button.dataset.view).hidden = !selected;
     }
+    $('header nav').style.setProperty('--tab', ['player','browse','options'].indexOf(id));
     panel.scrollTop = 0;
   }
   for (const button of panel.querySelectorAll('[data-view]')) button.onclick = () => view(button.dataset.view);
@@ -86,8 +87,21 @@ export function openMusic(body, back, startView) {
     }
     if (select.length === 1) info.textContent = 'Open Spotify on a device, then refresh Devices.';
   }
+  let revision = 0, syncTimer;
+  function controls(playing, shuffle, repeat = 'off') {
+    const play = $('#play');
+    play.title = play.ariaLabel = playing ? 'Pause' : 'Play';
+    play.querySelector('path').setAttribute('d', playing ? 'M6 4h4v16H6z M14 4h4v16h-4z' : 'M7 4v16l13-8z');
+    $('#shuffle').ariaPressed = String(!!shuffle);
+    $('#repeat').ariaPressed = String(repeat !== 'off');
+    $('#repeat').dataset.mode = repeat;
+    $('#repeat').title = $('#repeat').ariaLabel = 'Repeat · ' + repeat;
+  }
   async function state() {
-    playback = await api('me/player');
+    const request = ++revision;
+    const result = await api('me/player');
+    if (request !== revision || !panel.isConnected) return;
+    playback = result;
     const p = playback;
     positionAt = Date.now();
     $('#playing').textContent = p?.item?.name || 'Nothing playing';
@@ -95,10 +109,14 @@ export function openMusic(body, back, startView) {
     const art = $('.sp-track img');
     const src = p?.item?.album?.images?.[1]?.url || p?.item?.album?.images?.[0]?.url;
     art.hidden = !src?.startsWith('https://i.scdn.co/image/');
-    if (!art.hidden && art.src !== src) art.src = src;
-    $('#play').textContent = p?.is_playing ? 'Pause' : 'Play';
-    $('#shuffle').ariaPressed = String(!!p?.shuffle_state);
-    $('#repeat').textContent = 'Repeat · '+(p?.repeat_state || 'off');
+    if (!art.hidden && art.src !== src) {
+      art.onload = () => {
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+          art.animate([{opacity:.45, transform:'scale(.96)'}, {opacity:1, transform:'none'}], {duration:220});
+      };
+      art.src = src;
+    }
+    controls(p?.is_playing, p?.shuffle_state, p?.repeat_state);
     $('#seek').max = p?.item?.duration_ms || 1;
     $('#seek').disabled = !p?.item?.duration_ms || !!p.actions?.disallows?.seeking;
     $('#volume').disabled = p?.device?.volume_percent == null || p.device.supports_volume === false;
@@ -109,8 +127,38 @@ export function openMusic(body, back, startView) {
   }
   async function command(action, body, method='PUT') {
     const target = select.value ? (action.includes('?') ? '&' : '?')+'device_id='+encodeURIComponent(select.value) : '';
-    await api('me/player/'+action+target,method,body);
-    setTimeout(()=>{ if (panel.isConnected) run(state); },600);
+    const before = playback;
+    const request = ++revision;
+    clearTimeout(syncTimer);
+    if (before) {
+      const params = new URLSearchParams(action.split('?')[1]);
+      playback = {...before};
+      if (action === 'play' || action === 'pause') {
+        playback.progress_ms = Number($('#seek').value);
+        positionAt = Date.now();
+        playback.is_playing = action === 'play';
+      }
+      if (action.startsWith('shuffle?')) playback.shuffle_state = params.get('state') === 'true';
+      if (action.startsWith('repeat?')) playback.repeat_state = params.get('state');
+      if (action.startsWith('seek?')) {
+        playback.progress_ms = Number(params.get('position_ms'));
+        positionAt = Date.now();
+      }
+      controls(playback.is_playing, playback.shuffle_state, playback.repeat_state);
+    }
+    try {
+      await api('me/player/'+action+target,method,body);
+    } catch (error) {
+      if (request === revision) {
+        playback = before;
+        controls(before?.is_playing, before?.shuffle_state, before?.repeat_state);
+      }
+      throw error;
+    } finally {
+      if (request === revision) syncTimer = setTimeout(() => {
+        if (panel.isConnected) state().catch(e => { info.textContent = e.message; });
+      }, 500);
+    }
   }
   select.onchange = () => run(async()=>{
     if (!select.value) return;

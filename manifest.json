@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BetterTab Personal",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
   "background": {
     "service_worker": "js/background.js",

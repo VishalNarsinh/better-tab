@@ -1832,6 +1832,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         e.preventDefault();
         e.stopPropagation();
         closeMenu();
+        el.getAnimations().find(a => a.id === 'spotify-snap')?.cancel();
         const g = grid(), snap = gridOn(), taken = takenBy(getList(), w);
         const [cols, rows] = cellsOf(w);
         const west = side.includes('w'), north = side.includes('n');
@@ -1841,13 +1842,22 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         const budget = Math.max(capacity(), usedCells(getList())) - usedCells(getList(), w);
         const span = n => Math.max(2, Math.min(4, Math.round(n)));
         const pid = e.pointerId;
-        let preview = w.size, pending;
+        let pending, frame, latest;
+        const width = cols * g.pitch - g.gap, height = rows * g.pitchY - g.gapY;
+        const limit = (n, pitch, gap) => Math.max(2 * pitch - gap, Math.min(4 * pitch - gap, n));
         edge.setPointerCapture(pid);
         el.classList.add('sp-sizing');
         function move(ev) {
           if (ev.pointerId !== pid) return;
-          const cw = span(cols + dx * (ev.clientX - e.clientX) / g.pitch);
-          const ch = span(rows + dy * (ev.clientY - e.clientY) / g.pitchY);
+          latest = ev;
+          if (!frame) frame = requestAnimationFrame(paint);
+        }
+        function paint() {
+          frame = 0;
+          const px = limit(width + dx * (latest.clientX - e.clientX), g.pitch, g.gap);
+          const py = limit(height + dy * (latest.clientY - e.clientY), g.pitchY, g.gapY);
+          const cw = span((px + g.gap) / g.pitch);
+          const ch = span((py + g.gapY) / g.pitchY);
           const size = cw + 'x' + ch;
           const gx = w.gx + (west ? cols - cw : 0);
           const gy = w.gy + (north ? rows - ch : 0);
@@ -1860,13 +1870,18 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
             parseFloat(initial.left) + (west ? cols - cw : 0) * g.pitch,
             parseFloat(initial.top) + (north ? rows - ch : 0) * g.pitchY,
             cw * g.pitch - g.gap, ch * g.pitchY - g.gapY);
-          el.classList.replace('size-' + preview, 'size-' + size);
-          preview = size;
-          el.style.left = pos.x + 'px';
-          el.style.top = pos.y + 'px';
+          Object.assign(el.style, {
+            width: px + 'px', height: py + 'px',
+            left: (parseFloat(initial.left) + (west ? width - px : 0)) + 'px',
+            top: (parseFloat(initial.top) + (north ? height - py : 0)) + 'px',
+          });
           pending = { size, gx, gy, x:pos.x / innerWidth, y:pos.y / innerHeight };
         }
         function finish(commit) {
+          cancelAnimationFrame(frame);
+          if (commit && latest) paint();
+          const {width, height, left, top} = el.style;
+          el.style.width = el.style.height = '';
           edge.removeEventListener('pointermove', move);
           edge.removeEventListener('pointerup', up);
           edge.removeEventListener('lostpointercapture', cancel);
@@ -1876,12 +1891,19 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
           if (edge.hasPointerCapture(pid)) edge.releasePointerCapture(pid);
           el.classList.remove('sp-sizing', 'sp-blocked');
           if (commit && pending && pending.size !== w.size) {
+            el.classList.replace('size-' + w.size, 'size-' + pending.size);
             Object.assign(w, pending);
+            el.style.left = w.x * innerWidth + 'px';
+            el.style.top = w.y * innerHeight + 'px';
             save();
             cutEdges();
           } else {
-            el.classList.replace('size-' + preview, 'size-' + w.size);
             Object.assign(el.style, initial);
+          }
+          if (width && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            el.animate([{width, height, left, top}, {}], {
+              duration: 155, easing: 'cubic-bezier(.22,.8,.28,1)', id: 'spotify-snap',
+            });
           }
         }
         const cancel = () => finish(false);
