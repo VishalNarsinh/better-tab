@@ -1,11 +1,11 @@
 import {api, session, authorize, disconnect, redirect} from './spotify-api.js';
 
 const title = t => [t?.name, t?.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' · ');
-export function openMusic() {
-  const panel = document.createElement('dialog');
+export function openMusic(body, back) {
+  const panel = document.createElement('div');
   panel.className = 'sp-panel';
   panel.innerHTML = `
-    <header><b>Spotify</b><button id="logout" hidden>Disconnect</button><button id="exit" aria-label="Close">✕</button></header>
+    <header><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Back</button></header>
     <div role="status"></div>
     <section id="setup" hidden>
       <h2>Connect your Premium account</h2>
@@ -17,16 +17,22 @@ export function openMusic() {
       <p>Allow access to your library, playlists, recent plays and playback controls. Sign-in lasts for this browser session.</p>
     </section>
     <section id="library" hidden>
-      <div class="sp-line"><select aria-label="Playback device"></select><button id="devices">Refresh devices</button></div>
-      <div id="playing"></div>
-      <div class="sp-line"><button id="shuffle">Shuffle</button><button id="previous">Previous</button><button id="play">Play</button><button id="next">Next</button><button id="repeat">Repeat</button></div>
-      <div class="sp-line">Seek <input id="seek" type="range" min="0" aria-label="Seek"> Volume <input id="volume" type="range" min="0" max="100" aria-label="Volume"></div>
+      <div id="player">
+        <div class="sp-track"><img alt="" hidden referrerpolicy="no-referrer"><div><strong id="playing"></strong><small id="artist"></small></div></div>
+        <div class="sp-line"><small id="elapsed"></small><input id="seek" type="range" min="0" aria-label="Seek"><small id="duration"></small></div>
+        <div class="sp-line transport"><button id="shuffle">Shuffle</button><button id="previous" aria-label="Previous">◀◀</button><button id="play">Play</button><button id="next" aria-label="Next">▶▶</button><button id="repeat">Repeat</button></div>
+      </div>
+      <div id="options" hidden>
+        <div class="sp-line"><select aria-label="Playback device"></select><button id="devices">Refresh</button></div>
+        <div class="sp-line">Volume <input id="volume" type="range" min="0" max="100" aria-label="Volume"></div>
+        <button id="logout">Disconnect</button>
+      </div>
+      <div id="browse" hidden>
       <form id="search"><input type="text" required placeholder="Search songs" aria-label="Search songs"><button>Search</button></form>
       <nav><button id="liked">Liked songs</button><button id="playlists">Playlists</button><button id="recent">Recently played</button></nav>
-      <div id="embed"></div><div id="results"></div><button id="more" hidden>Load more</button>
+      <div id="embed"></div><div id="results"></div><button id="more" hidden>Load more</button></div>
     </section>`;
-  document.body.append(panel);
-  panel.showModal();
+  body.append(panel);
   const $ = s => panel.querySelector(s);
   const info = $('[role=status]');
   const select = $('select');
@@ -40,8 +46,31 @@ export function openMusic() {
   const submit = (id, fn) => {
     $(id).onsubmit = e => { e.preventDefault(); run(() => fn(e.target.querySelector('input').value.trim())); };
   };
-  $('#exit').onclick = () => panel.close();
-  panel.onclose = () => { clearInterval(timer); panel.remove(); };
+  function close() {
+    clearInterval(timer);
+    panel.remove();
+    back();
+  }
+  function view(id) {
+    for (const button of panel.querySelectorAll('[data-view]')) {
+      const selected = button.dataset.view === id;
+      button.setAttribute('aria-pressed', String(selected));
+      $('#' + button.dataset.view).hidden = !selected;
+    }
+    panel.scrollTop = 0;
+  }
+  for (const button of panel.querySelectorAll('[data-view]')) button.onclick = () => view(button.dataset.view);
+  $('#exit').onclick = close;
+  const clock = ms => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+  let positionAt = 0;
+  function progress() {
+    const total = playback?.item?.duration_ms || 0;
+    const extra = playback?.is_playing ? Date.now() - positionAt : 0;
+    const position = Math.min(total, (playback?.progress_ms || 0) + extra);
+    if (!$('#seek').matches(':active,:focus')) $('#seek').value = position;
+    $('#elapsed').textContent = clock(position);
+    $('#duration').textContent = clock(total);
+  }
   $('#callback').value = redirect();
   $('#callback').onclick = e => e.target.select();
   async function devices() {
@@ -50,32 +79,38 @@ export function openMusic() {
     for (const d of data.devices) {
       if (d.id && !d.is_restricted) select.add(new Option(d.name,d.id,false,d.is_active));
     }
-    if (select.length === 1) info.textContent = 'Open Spotify on your phone or computer, then refresh devices. You can also try In tab.';
+    if (select.length === 1) info.textContent = 'Open Spotify on a device, then refresh Devices.';
   }
   async function state() {
     playback = await api('me/player');
     const p = playback;
-    $('#playing').textContent = title(p?.item) || 'Nothing playing';
+    positionAt = Date.now();
+    $('#playing').textContent = p?.item?.name || 'Nothing playing';
+    $('#artist').textContent = p?.item?.artists?.map(a => a.name).join(', ') || 'Choose a song in Library';
+    const art = $('.sp-track img');
+    const src = p?.item?.album?.images?.[1]?.url || p?.item?.album?.images?.[0]?.url;
+    art.hidden = !src?.startsWith('https://i.scdn.co/image/');
+    if (!art.hidden && art.src !== src) art.src = src;
     $('#play').textContent = p?.is_playing ? 'Pause' : 'Play';
     $('#shuffle').ariaPressed = String(!!p?.shuffle_state);
     $('#repeat').textContent = 'Repeat · '+(p?.repeat_state || 'off');
     $('#seek').max = p?.item?.duration_ms || 1;
     $('#seek').disabled = !p?.item?.duration_ms || !!p.actions?.disallows?.seeking;
     $('#volume').disabled = p?.device?.volume_percent == null || p.device.supports_volume === false;
-    if (!$('#seek').matches(':active,:focus')) $('#seek').value = p?.progress_ms || 0;
+    progress();
     if (!$('#volume').matches(':active,:focus')) $('#volume').value = p?.device?.volume_percent || 0;
     if (p?.device?.id && !select.matches(':focus')) select.value = p.device.id;
   }
   async function command(action, body, method='PUT') {
     const target = select.value ? (action.includes('?') ? '&' : '?')+'device_id='+encodeURIComponent(select.value) : '';
     await api('me/player/'+action+target,method,body);
-    setTimeout(()=>{ if (panel.open) run(state); },600);
+    setTimeout(()=>{ if (panel.isConnected) run(state); },600);
   }
   select.onchange = () => run(async()=>{
     if (!select.value) return;
     await api('me/player','PUT',{device_ids:[select.value],play:!!playback?.is_playing});
     select.blur();
-    setTimeout(()=>{ if (panel.open) run(state); },800);
+    setTimeout(()=>{ if (panel.isConnected) run(state); },800);
   });
   click('#devices',devices);
   click('#previous',()=>command('previous',undefined,'POST'));
@@ -100,7 +135,7 @@ export function openMusic() {
     play.textContent = 'Play';
     play.onclick = () => run(()=>{
       $('#embed').replaceChildren();
-      return command('play',kind==='playlist'?{context_uri:uri}:{uris:[uri]});
+      return command('play',kind==='playlist'?{context_uri:uri}:{uris:[uri]}).then(() => view('player'));
     });
     const embed = document.createElement('button');
     embed.textContent = 'In tab';
@@ -135,18 +170,25 @@ export function openMusic() {
   async function start() {
     const on = !!await session();
     $('#setup').hidden = on;
-    $('#library').hidden = $('#logout').hidden = !on;
+    $('#library').hidden = $('header nav').hidden = !on;
+    $('#exit').hidden = on;
+    view('player');
     if (!on) {
       $('#login input').value = (await chrome.storage.local.get('music:client'))['music:client'] || '';
       return;
     }
     clearInterval(timer);
+    let ticks = 0;
     timer = setInterval(()=>{
-      if (!document.hidden && panel.open) state().catch(e=>{ clearInterval(timer); info.textContent=e.message; });
-    },10000);
+      if (!panel.isConnected) return clearInterval(timer);
+      if (document.hidden) return;
+      progress();
+      if (++ticks % 10) return;
+      if (!document.hidden && panel.isConnected) state().catch(e=>{ clearInterval(timer); info.textContent=e.message; });
+    },1000);
     await Promise.all([devices(),state()]);
   }
   submit('#login',async client=>{ await authorize(client); await start(); });
-  click('#logout',async()=>{ clearInterval(timer); await disconnect(); panel.close(); });
+  click('#logout',async()=>{ clearInterval(timer); await disconnect(); close(); });
   run(start);
 }

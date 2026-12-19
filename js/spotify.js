@@ -1,3 +1,4 @@
+import { session } from './spotify-api.js';
 import { openMusic } from './spotify-panel.js';
 import { changeAccess, enabled } from './access.js';
 
@@ -20,7 +21,7 @@ async function player(tab) {
 }
 
 export const spotify = {
-  name: 'Spotify', description: 'Control the Web Player and revisit your last eight tracks.',
+  name: 'Spotify', description: 'Search your library and control Spotify directly in this widget.',
   icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4v13a4 4 0 1 1-2-3.46V3l14-2v14a4 4 0 1 1-2-3.46V5L9 6.5z"/></svg>',
   size: '4x2', sizes: ['4x2','4x4'], hideName: true, theme: {},
   create: () => ({}),
@@ -101,7 +102,7 @@ export const spotify = {
       history.textContent = show ? 'Back' : 'Recent';
     }
     async function refresh() {
-      if (busy || document.hidden) return;
+      if (web.hidden || busy || document.hidden) return;
       busy = true;
       try {
         let recent = [];
@@ -125,7 +126,14 @@ export const spotify = {
       finally { busy = false; }
     }
     art.onerror = () => { art.hidden = true; };
-    $(".mu-library").onclick = openMusic;
+    const web = $('.music');
+    const showPremium = () => {
+      if (web.hidden) return;
+      web.hidden = true;
+      openMusic(body, () => { web.hidden = false; refresh(); });
+    };
+    $('.mu-library').onclick = showPremium;
+    session().then(auth => { if (auth) showPremium(); }).catch(() => {});
     history.onclick = () => showList(list.hidden);
     $('.mu-open').onclick = openPlayer;
     connect.onclick = async () => {
