@@ -1,67 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "BetterTab",
+  "name": "BetterTab Personal",
   "version": "1.0.1",
   "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
   "background": {
-    "service_worker": "js/background.js"
+    "service_worker": "js/background.js",
+    "type": "module"
   },
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "*://*.primevideo.com/*",
-        "*://*.amazon.in/gp/video/*",
-        "*://*.amazon.com/gp/video/*",
-        "*://*.amazon.co.uk/gp/video/*",
-        "*://*.amazon.de/gp/video/*",
-        "*://*.amazon.ca/gp/video/*",
-        "*://*.amazon.com.au/gp/video/*",
-        "*://*.amazon.com.mx/gp/video/*",
-        "*://*.amazon.co.jp/gp/video/*",
-        "*://*.amazon.fr/gp/video/*",
-        "*://*.amazon.es/gp/video/*",
-        "*://*.amazon.it/gp/video/*"
-      ],
-      "js": [
-        "js/watch-prime.js"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "*://www.netflix.com/*"
-      ],
-      "js": [
-        "js/watch-core.js",
-        "js/watch-netflix.js"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "*://*.hotstar.com/*",
-        "*://*.jiohotstar.com/*"
-      ],
-      "js": [
-        "js/watch-core.js",
-        "js/watch-hotstar.js"
-      ],
-      "run_at": "document_idle"
-    }
-  ],
   "permissions": [
     "storage",
     "unlimitedStorage",
     "favicon",
-    "geolocation",
     "identity",
-    "declarativeNetRequestWithHostAccess"
-  ],
-  "host_permissions": [
-    "<all_urls>"
+    "scripting"
   ],
   "icons": {
     "16": "assets/icon16.png",
@@ -71,5 +25,12 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
-  }
+  },
+  "minimum_chrome_version": "114",
+  "optional_permissions": [
+    "geolocation"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ]
 }

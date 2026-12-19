@@ -1,10 +1,11 @@
+import { requestSite } from './access.js';
 // Team widgets: GitLab and Jira.
 //
 // Both follow the other widgets: a `connect` step in the widget's Settings panel, compact settings,
 // sizes 2×4 / 4×2 / 4×4, and an own "Default" theme. Sign-in details are kept under
 // 'gitlab:auth' and 'jira:auth' in this browser's storage only (left out of backups);
 // every widget of that kind shares them.
-import * as store from './store.js';
+const store = globalThis.chrome?.storage?.session;
 
 const I = {
   gitlab: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="18.5" r="2.2"/><path d="M6 7.7v8.6M18 16.3V10a3 3 0 0 0-3-3h-4.5"/><path d="M12.5 4.8L10.3 7l2.2 2.2"/></svg>',
@@ -154,7 +155,7 @@ const refreshEvery = (w) => ({ label: 'Refresh every', choice: [['5', '5m'], ['1
 /* ================= GitLab ================= */
 
 async function gl(auth, path) {
-  const res = await fetch(`${auth.host}/api/v4${path}`, { headers: { 'PRIVATE-TOKEN': auth.token } });
+  const res = await fetch(`${auth.host}/api/v4${path}`, { redirect: 'error', credentials: 'omit', headers: { 'PRIVATE-TOKEN': auth.token } });
   if (!res.ok) {
     const e = new Error(res.status === 404 ? 'Not found. Check the project path.' : `GitLab said ${res.status}`);
     e.status = res.status;
@@ -165,7 +166,7 @@ async function gl(auth, path) {
 const glHost = (s) => {
   s = String(s || '').trim() || 'https://gitlab.com';
   if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
-  try { const u = new URL(s); return u.origin; } catch { return null; }
+  try { const u = new URL(s); return u.protocol === 'https:' ? u.origin : null; } catch { return null; }
 };
 // "group/project", or a project URL → "group/project"
 const glProject = (s, host) => {
@@ -314,7 +315,7 @@ export const teamWidgets = {
             </ol>
             <input class="w-input wcn-input tw-host" type="text" placeholder="https://gitlab.com" aria-label="GitLab address" spellcheck="false" autocapitalize="off">
             <input class="w-input wcn-input tw-token" type="password" placeholder="Personal access token" aria-label="Personal access token" autocomplete="off" style="margin-top:8px">
-            <p class="wcn-hint">${auth ? `Connected as @${esc(auth.user.username)}. ` : ''}The token stays in this browser and isn’t included in backups.</p>
+            <p class="wcn-hint">${auth ? `Connected as @${esc(auth.user.username)}. ` : ''}The token lasts for this browser session and isn’t included in backups.</p>
             <div class="wcn-actions">
               ${auth ? '<button type="button" class="btn danger-ghost wcn-off">Disconnect</button>' : ''}
               <span></span>
@@ -326,11 +327,12 @@ export const teamWidgets = {
           setTimeout(() => token.focus(), 50);
           const submit = async () => {
             const h = glHost(host.value);
-            const t = token.value.trim() || auth?.token;
+            const t = token.value.trim() || (h === auth?.host ? auth.token : null);
             if (!h) { hint.textContent = 'That address doesn’t look right.'; hint.classList.add('err'); return; }
             if (!t) { hint.textContent = 'Paste your access token.'; hint.classList.add('err'); return; }
             go.disabled = true; go.textContent = 'Checking…';
             try {
+              await requestSite(h);
               const user = await gl({ host: h, token: t }, '/user');
               await setAuth('gitlab:auth', { host: h, token: t, user: { username: user.username, name: user.name, id: user.id } });
               memo.clear();
@@ -420,7 +422,7 @@ export const teamWidgets = {
             <input class="w-input wcn-input tw-site" type="text" placeholder="your-team.atlassian.net" aria-label="Jira address" spellcheck="false" autocapitalize="off">
             <input class="w-input wcn-input tw-email" type="email" placeholder="you@company.com" aria-label="Email" style="margin-top:8px">
             <input class="w-input wcn-input tw-token" type="password" placeholder="API token" aria-label="API token" autocomplete="off" style="margin-top:8px">
-            <p class="wcn-hint">${auth ? `Connected as ${esc(auth.me.displayName)}. ` : ''}The token stays in this browser and isn’t included in backups.</p>
+            <p class="wcn-hint">${auth ? `Connected as ${esc(auth.me.displayName)}. ` : ''}The token lasts for this browser session and isn’t included in backups.</p>
             <div class="wcn-actions">
               ${auth ? '<button type="button" class="btn danger-ghost wcn-off">Disconnect</button>' : ''}
               <span></span>
@@ -437,13 +439,14 @@ export const teamWidgets = {
             if (s && !/^https?:\/\//i.test(s)) s = 'https://' + s;
             let origin = null;
             try { origin = new URL(s).origin; } catch { /* below */ }
-            const e = email.value.trim(), t = token.value.trim() || auth?.token;
+            const e = email.value.trim(), t = token.value.trim() || (origin === auth?.site && e === auth.email ? auth.token : null);
             const fail = (m) => { hint.textContent = m; hint.classList.add('err'); };
-            if (!origin) return fail('Add your Jira address.');
+            if (!origin?.startsWith('https://')) return fail('Add your Jira address.');
             if (!e.includes('@')) return fail('Add the email you use for Jira.');
             if (!t) return fail('Paste your API token.');
             go.disabled = true; go.textContent = 'Checking…';
             try {
+              await requestSite(origin);
               const me = await jira({ site: origin, email: e, token: t }, '/rest/api/3/myself');
               await setAuth('jira:auth', { site: origin, email: e, token: t, me: { accountId: me.accountId, displayName: me.displayName } });
               memo.clear();
@@ -497,6 +500,7 @@ const JIRA_VIEWS = [
 
 async function jira(auth, path) {
   const res = await fetch(auth.site + path, {
+    redirect: 'error', credentials: 'omit',
     headers: { Authorization: 'Basic ' + btoa(`${auth.email}:${auth.token}`), Accept: 'application/json', 'X-Atlassian-Token': 'no-check' },
   });
   if (!res.ok) {

@@ -13,7 +13,14 @@
   // Learn title → box art while browsing.
   let art = {};
   if (W.alive()) chrome.storage.local.get(ART_KEY).then((r) => { art = r[ART_KEY] || {}; }).catch(() => {});
+  let permitted = false;
+  const consent = 'access:netflix';
+  chrome.storage.local.get(consent).then(r => { permitted = r[consent] === true; });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[consent]) permitted = changes[consent].newValue === true;
+  });
   function learnArt() {
+    if (!permitted) return;
     if (watchId() || !W.alive()) return;
     let changed = false;
     for (const img of document.querySelectorAll('img.boxart-image, .title-card img, img[class*="boxart"]')) {
@@ -31,6 +38,7 @@
 
   // Remember the title whenever the player overlay shows it.
   function readOverlay() {
+    if (!permitted) return;
     const id = watchId();
     if (!id) return;
     const box = document.querySelector('[data-uia="video-title"]');
@@ -43,7 +51,6 @@
 
   W.start({
     service: 'netflix',
-    settingKey: 'watchNetflix',
     video() {
       if (!watchId()) return null;
       return W.longestPlaying(5 * 60);

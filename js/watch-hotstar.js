@@ -41,7 +41,14 @@
 
   /* ---------- 1. remember cards while browsing ---------- */
   let saveTimer = null;
+  let permitted = false;
+  const consent = 'access:hotstar';
+  chrome.storage.local.get(consent).then(r => { permitted = r[consent] === true; });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[consent]) permitted = changes[consent].newValue === true;
+  });
   function learn() {
+    if (!permitted) return;
     let changed = false;
     const put = (key, rec) => {
       const old = cards[key];
@@ -99,7 +106,6 @@
 
   W.start({
     service: 'hotstar',
-    settingKey: 'watchHotstar',
     video() {
       const p = parse(location.href);
       if (!p?.watch) return null;

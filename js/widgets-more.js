@@ -1,3 +1,4 @@
+import { requestSite } from './access.js';
 // Pomodoro, quick capture, calendar, calendar agenda, and the day weather card.
 import { uiConfirm } from './ui-dialog.js';
 import * as store from './store.js';
@@ -114,7 +115,7 @@ const icsCache = new Map();
 async function loadEvents(url) {
   const hit = icsCache.get(url);
   if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.events;
-  const r = await fetch(url, { credentials: 'omit' });
+  const r = await fetch(url, { credentials: 'omit', redirect: 'error' });
   if (!r.ok) throw new Error('Calendar unavailable');
   const events = parseIcs(await r.text());
   icsCache.set(url, { at: Date.now(), events });
@@ -680,7 +681,7 @@ export const extraWidgets = {
           if (!/^https:\/\//i.test(url)) { hint.textContent = 'Paste the full address, starting with https://'; hint.classList.add('err'); return; }
           go.disabled = true; go.textContent = 'Checking…';
           icsCache.delete(url);
-          try { await loadEvents(url); } catch {
+          try { await requestSite(url); await loadEvents(url); } catch {
             go.disabled = false; go.textContent = d.url ? 'Save' : 'Connect';
             hint.textContent = 'That address didn’t work. Make sure it’s the secret iCal address, not the public one.';
             hint.classList.add('err');
@@ -788,7 +789,7 @@ export const extraWidgets = {
           const name = input.value.trim().replace(/^@/, '').replace(/^https?:\/\/github\.com\//i, '').split(/[/?#]/)[0];
           if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(name)) { hint.textContent = 'That doesn’t look like a GitHub username.'; hint.classList.add('err'); return; }
           go.disabled = true; go.textContent = 'Checking…';
-          try { await loadContrib(name, true); } catch (e) {
+          try { await requestSite('https://github.com'); await loadContrib(name, true); } catch (e) {
             go.disabled = false; go.textContent = 'Show';
             hint.textContent = e.message; hint.classList.add('err');
             return;

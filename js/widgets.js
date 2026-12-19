@@ -1,3 +1,5 @@
+import { spotify } from './spotify.js';
+import { requestSite } from './access.js';
 // Floating widgets: drag anywhere, snap and stack along the left and right edges.
 //
 // To add a widget type, add an entry to WIDGET_TYPES:
@@ -88,6 +90,7 @@ const HERE_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const MAX_CITIES = 4;
 
 export const WIDGET_TYPES = {
+  spotify,
   /* ---------- to-do ---------- */
   todo: {
     showName: true, // the one widget with a title
@@ -804,11 +807,12 @@ function linkEditor(box, w, changed) {
     input.className = 'w-input';
     input.placeholder = 'Paste a profile or board link, or @name';
     input.setAttribute('aria-label', 'Add a Pinterest account or board');
-    input.addEventListener('keydown', (e) => {
+    input.addEventListener('keydown', async (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
       const f = P.toFeed(input.value);
       if (!f) return draw('That doesn’t look like a Pinterest profile or board link.');
+      try { await requestSite('https://www.pinterest.com'); } catch (e) { return draw(e.message); }
       d.links = d.links || [];
       if (d.links.some((x) => P.toFeed(x)?.feed === f.feed)) return draw('Already added.');
       d.links.push(input.value.trim());

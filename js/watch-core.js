@@ -56,7 +56,7 @@
 
   /**
    * adapter: {
-   *   service, settingKey, minLength,
+   *   service, minLength,
    *   video(): HTMLVideoElement | null    — the programme (not an ad), or null
    *   key(): string                       — identifies what's playing (changes → save at once)
    *   describe(video): Promise<{ title, sub?, season?, episode?, episodeTitle?, poster, url }>
@@ -65,10 +65,12 @@
   function start(adapter) {
     const KEY = 'watch:' + adapter.service;
     const store = chrome.storage.local;
-    let enabled = true, lastSave = 0, lastKey = '', saving = false;
-    const readEnabled = (st) => st?.settings?.[adapter.settingKey] !== false;
-    store.get('state').then(({ state }) => { enabled = readEnabled(state); }).catch(() => {});
-    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.state) enabled = readEnabled(ch.state.newValue); });
+    let enabled = false, lastSave = 0, lastKey = '', saving = false;
+    const consent = 'access:' + adapter.service;
+    store.get(consent).then(r => { enabled = r[consent] === true; }).catch(() => {});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[consent]) enabled = changes[consent].newValue === true;
+    });
 
     async function save(force = false) {
       if (!enabled || saving || !alive()) return;
@@ -81,6 +83,7 @@
       try {
         const info = await adapter.describe(v);
         if (!info || !info.url) return;
+        if (!enabled) return;
         await store.set({
           [KEY]: {
             service: adapter.service,
@@ -99,7 +102,7 @@
       }
     }
 
-    setInterval(() => { const v = adapter.video(); if (v && !v.paused) save(); }, 2000);
+    setInterval(() => { if (!enabled) return; const v = adapter.video(); if (v && !v.paused) save(); }, 2000);
     for (const ev of ['playing', 'pause', 'ended', 'seeked']) {
       document.addEventListener(ev, (e) => { if (e.target instanceof HTMLVideoElement) setTimeout(() => save(true), 300); }, true);
     }

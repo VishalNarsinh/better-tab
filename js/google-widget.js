@@ -5,6 +5,7 @@
 // own Gmail sign-in: it says which email is signed in at each number. BetterTab asks /u/0, /u/1,
 // … until a number isn't signed in. No password or token is involved, and the list is kept only
 // on this computer ('gacc:list', left out of backups).
+import { enabled } from './access.js';
 import * as store from './store.js';
 import { note } from './quiet-errors.js';
 
@@ -13,32 +14,9 @@ const CHECKED = 'gacc:at';  // when the list was last checked, shared by every o
 const MAX = 10;             // Google allows at most 10 signed-in accounts
 const GAP = 2;              // numbers in a row with nobody signed in before we stop looking
 const EVERY = 60 * 1000;    // check at most once a minute (opening many tabs is still one check)
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
-
-// In the extension, the background script asks Gmail (js/background.js): a page asking would make
-// the browser pop up a Username / Password box for the first number nobody is signed in to.
-// Outside the extension (a local preview) there's no background script, so the page asks itself.
-// Answers: { index, email } signed in · null nobody here · { error } Gmail couldn't be reached.
 async function readSlot(u) {
-  if (globalThis.chrome?.runtime?.id && chrome.runtime.sendMessage) {
-    try { return await chrome.runtime.sendMessage({ type: 'gmail-slot', u }); } catch { return { error: true }; }
-  }
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    // Don't follow a redirect to Google's sign-in page. That is what pops the account
-    // chooser in the Chrome menu. A signed-in inbox answers here on its own.
-    const r = await fetch(`https://mail.google.com/mail/u/${u}/feed/atom`, { credentials: 'include', redirect: 'manual', cache: 'no-store', signal: ctrl.signal });
-    if (r.type === 'opaqueredirect' || !r.ok) return null;
-    const xml = await r.text();
-    // <title>Gmail - Inbox for name@gmail.com</title>
-    const email = ((xml.match(/<title>([^<]*)<\/title>/) || [])[1]?.match(EMAIL) || xml.match(EMAIL) || [])[0];
-    return email ? { index: u, email } : null;
-  } catch {
-    return { error: true };
-  } finally {
-    clearTimeout(t);
-  }
+  try { return await chrome.runtime.sendMessage({ type: 'gmail-slot', u }); }
+  catch { return { error: true }; }
 }
 
 /**
@@ -57,6 +35,7 @@ export async function fetchGoogleAccounts() {
     empty = 0;
     list.push({ index: acc.index, email: acc.email });
   }
+  if (!(await store.get('access:gmail'))['access:gmail']) return [];
   await store.set({ [CACHE]: list, [CHECKED]: Date.now() });
   return list;
 }
@@ -67,6 +46,7 @@ export async function fetchGoogleAccounts() {
  */
 let inFlight = null;
 export async function loadGoogleAccounts({ fresh = true, force = false } = {}) {
+  if (!(await store.get('access:gmail'))['access:gmail']) return [];
   const got = await store.get([CACHE, CHECKED]);
   const cached = got[CACHE] || [];
   if (!fresh) return cached;
@@ -128,7 +108,7 @@ export const googleWidgets = {
         list.hidden = !shown.length;
         empty.querySelector('p').textContent = all.length
           ? 'All your accounts are hidden. Show them again from Settings.'
-          : 'Sign in to Gmail in this browser and your accounts show up here.';
+          : enabled('gmail') ? 'Sign in to Gmail to see accounts here.' : 'Enable Gmail account detection in Settings → Privacy and access.';
         list.replaceChildren(...shown.map((acc) => {
           const li = document.createElement('li');
           li.className = 'gm-item';

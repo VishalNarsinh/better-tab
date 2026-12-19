@@ -1,3 +1,4 @@
+import { enabled } from './access.js';
 // Weather from Open-Meteo (free, no API key): current conditions + city search.
 
 const FORECAST = 'https://api.open-meteo.com/v1/forecast';
@@ -5,8 +6,8 @@ const GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search';
 
 export async function fetchCurrent(lat, lon, unit = 'celsius') {
   const u = new URL(FORECAST);
-  u.searchParams.set('latitude', lat.toFixed(3));
-  u.searchParams.set('longitude', lon.toFixed(3));
+  u.searchParams.set('latitude', lat.toFixed(2));
+  u.searchParams.set('longitude', lon.toFixed(2));
   u.searchParams.set('current', 'temperature_2m,weather_code,is_day');
   u.searchParams.set('temperature_unit', unit === 'fahrenheit' ? 'fahrenheit' : 'celsius');
   u.searchParams.set('timezone', 'auto');
@@ -21,8 +22,8 @@ export async function fetchCurrent(lat, lon, unit = 'celsius') {
 // Current conditions, the rest of the day hour by hour, and the next days.
 export async function fetchForecast(lat, lon, unit = 'celsius') {
   const u = new URL(FORECAST);
-  u.searchParams.set('latitude', lat.toFixed(3));
-  u.searchParams.set('longitude', lon.toFixed(3));
+  u.searchParams.set('latitude', lat.toFixed(2));
+  u.searchParams.set('longitude', lon.toFixed(2));
   u.searchParams.set('current', 'temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m');
   u.searchParams.set('hourly', 'temperature_2m,weather_code,is_day,precipitation_probability');
   u.searchParams.set('daily', 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max');
@@ -68,7 +69,8 @@ export async function searchCities(query) {
   }));
 }
 
-export function currentPosition(timeout = 8000) {
+export async function currentPosition(timeout = 8000) {
+  if (!enabled('location') || !await chrome.permissions.contains({ permissions: ['geolocation'] })) throw Error('Device location disabled');
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('Location not available'));
     navigator.geolocation.getCurrentPosition(

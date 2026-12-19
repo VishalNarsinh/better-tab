@@ -2889,3 +2889,31 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .bt-recover-btns { display: flex; gap: 8px; justify-content: flex-end; }
 .bt-recover-btns button { padding: 8px 14px; border-radius: 999px; border: 0; cursor: pointer; font: 600 13px Inter, system-ui, sans-serif; color: #fff; background: rgba(255,255,255,.12); }
 .bt-recover-btns button.primary { background: #fff; color: #111; }
+
+/* Spotify Web Player */
+.widget.type-spotify .w-body { padding:0; overflow:hidden; container-type:size; }
+.music { flex:1; min-height:0; display:flex; flex-direction:column; position:relative; isolation:isolate; overflow:hidden; background:linear-gradient(120deg,#183a30,#101a19 72%); color:#fff; padding:clamp(8px,6cqh,18px) 5%; font-size:13px; }
+.music [hidden] {display:none!important}
+.mu-back { position:absolute; inset:-30%; background:center/cover; filter:blur(32px); opacity:.34; z-index:-1; }
+.mu-top,.mu-main,.mu-progress,.mu-controls { display:flex; align-items:center; gap:10px; }
+.mu-top { font-size:11px; color:#eee; }
+.mu-top b { color:#63f59b; font-size:14px; }
+.music button,.mu-list a { color:inherit; background:transparent; cursor:pointer; border:none; font:inherit; padding:4px; border-radius:8px; }
+.music button:hover,.mu-list a:hover { background:#ffffff20; }
+.music button:disabled { opacity:.35; cursor:default; }
+.mu-main,.mu-list { flex:1; min-height:0; margin-top:5px; }
+.mu-art { display:grid; place-items:center; position:relative; height:min(100%,32cqw); aspect-ratio:1; background:#ffffff14; border-radius:10px; overflow:hidden; font-size:32px; }
+.mu-art img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.mu-info { min-width:0; flex:1; }
+.mu-info strong,.mu-artist,.mu-list a { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mu-info strong {font-size:clamp(14px,5cqw,22px)}
+.mu-artist { opacity:.8; font-size:12px; }
+.mu-progress { margin:4px 0; gap:5px; font-variant-numeric:tabular-nums; }
+.mu-progress progress { width:0; flex:1; height:6px; accent-color:#56f997; }
+.music .mu-connect,.music [data-action=toggle] { background:#65f69c; color:#0a2314; font-weight:bold; border-radius:30px; }
+.music .mu-connect { padding:6px 12px; margin-top:7px; }
+.music [data-action=toggle] { height:30px; width:30px; }
+.music .mu-connect:hover,.music [data-action=toggle]:hover { background:white; }
+.music .mu-history,.music .mu-open { margin-left:auto; }
+.mu-list { overflow:auto; }
+.mu-list a { padding:8px; text-decoration:none; }

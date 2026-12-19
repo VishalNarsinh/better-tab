@@ -17,14 +17,14 @@
   // false once the extension is reloaded: this tab's script is then disconnected and goes quiet
   const alive = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
 
-  let enabled = true;
+  let enabled = false;
   let lastSave = 0;
   let lastKey = '';               // path + title of the last thing saved
 
-  const readEnabled = (st) => st?.settings?.continueWatching !== false;
-  store.get('state').then(({ state }) => { enabled = readEnabled(state); }).catch(() => {});
+  const consent = 'access:prime';
+  store.get(consent).then(r => { enabled = r[consent] === true; }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.state) enabled = readEnabled(changes.state.newValue);
+    if (area === 'local' && changes[consent]) enabled = changes[consent].newValue === true;
   });
 
   /* ---------- helpers ---------- */
@@ -170,6 +170,7 @@
     saving = true;
     try {
       const snap = await snapshot(v);
+      if (!enabled) return;
       await store.set({ [KEY]: snap });
       lastSave = now;
       lastKey = key;
@@ -183,6 +184,7 @@
   // Warm up artwork as soon as you land on a title's page.
   let lastPath = '';
   setInterval(() => {
+    if (!enabled || !alive()) return;
     if (location.pathname !== lastPath) {
       lastPath = location.pathname;
       infoForPath(lastPath);

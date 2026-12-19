@@ -86,12 +86,13 @@ export async function loadPins(feeds, { max = 9, force = false } = {}) {
 export const canSignIn = () => typeof chrome !== 'undefined' && !!chrome.identity?.launchWebAuthFlow;
 export const redirectUrl = () => (canSignIn() ? chrome.identity.getRedirectURL('pinterest') : '');
 
-export async function getAuth() { return (await store.get(AUTH_KEY))[AUTH_KEY] || {}; }
-async function setAuth(a) { await store.set({ [AUTH_KEY]: a }); }
+export async function getAuth() { return (await chrome.storage.session.get(AUTH_KEY))[AUTH_KEY] || {}; }
+async function setAuth(a) { await chrome.storage.session.set({ [AUTH_KEY]: a }); }
 export const isSignedIn = async () => !!(await getAuth()).token;
 
 async function tokenRequest(auth, params) {
   const res = await fetch(`${API}/oauth/token`, {
+    redirect: 'error',
     method: 'POST',
     headers: {
       Authorization: 'Basic ' + btoa(`${auth.appId}:${auth.secret}`),
@@ -116,6 +117,7 @@ export async function signIn(appId, secret) {
   secret = String(secret || '').trim();
   if (!appId || !secret) throw new Error('Add your app’s ID and secret first.');
   const state = crypto.getRandomValues(new Uint32Array(2)).join('');
+  if (!await chrome.permissions.request({ origins: ['https://api.pinterest.com/*', 'https://www.pinterest.com/*'] })) throw Error('Site access declined.');
   const url = new URL('https://www.pinterest.com/oauth/');
   url.search = new URLSearchParams({ client_id: appId, redirect_uri: redirectUrl(), response_type: 'code', scope: SCOPES, state });
   const back = new URL(await chrome.identity.launchWebAuthFlow({ url: url.href, interactive: true }));
@@ -132,8 +134,7 @@ export async function signIn(appId, secret) {
 }
 
 export async function signOut() {
-  const { appId, secret } = await getAuth();
-  await setAuth({ appId, secret }); // keep the app details so signing in again is one click
+  await chrome.storage.session.remove(AUTH_KEY);
   await store.remove(FOLLOW_KEY);
 }
 
@@ -144,7 +145,7 @@ async function api(path, retried = false) {
     auth = await tokenRequest(auth, { grant_type: 'refresh_token', refresh_token: auth.refresh });
     await setAuth(auth);
   }
-  const res = await fetch(API + path, { headers: { Authorization: `Bearer ${auth.token}` } });
+  const res = await fetch(API + path, { redirect: 'error', credentials: 'omit', headers: { Authorization: `Bearer ${auth.token}` } });
   if (res.status === 401 && !retried && auth.refresh) {
     await setAuth(await tokenRequest(auth, { grant_type: 'refresh_token', refresh_token: auth.refresh }));
     return api(path, true);

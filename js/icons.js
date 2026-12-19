@@ -1,3 +1,4 @@
+import { enabled, requestSite } from './access.js';
 // Icon pipeline.
 //
 // Order of preference:
@@ -69,6 +70,7 @@ export function brandfetchUrl(pageUrl, clientId) {
 /* ---------- network helpers ---------- */
 
 async function fetchT(url, opts = {}, ms = 7000) {
+  if (!enabled('icons') && /^https?:/i.test(url)) throw Error('Enable online icon lookup in Privacy and access.');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -409,7 +411,7 @@ export function letterTile(name) {
  */
 export async function resolveIcon(pageUrl, { brandfetchId = '', skipBrandfetch = false, page = null, name = '', withBare = false } = {}) {
   // Brandfetch is checked after the App Store and the site's own app icon.
-  const brandfetch = brandfetchId && !skipBrandfetch
+  const brandfetch = enabled('icons') && brandfetchId && !skipBrandfetch
     ? async () => {
       const url = brandfetchUrl(pageUrl, brandfetchId);
       return (await probeHotlink(url, 64)) ? { kind: 'remote', url, source: 'brandfetch' } : null;
@@ -419,6 +421,7 @@ export async function resolveIcon(pageUrl, { brandfetchId = '', skipBrandfetch =
 }
 
 export async function resolveLocalIcon(pageUrl, { page = null, name = '', afterOwnIcon = null, withBare = false } = {}) {
+  if (!enabled('icons')) return { kind: 'data', dataUrl: letterTile(name || prettyName(pageUrl)), source: 'letter' };
   page = page || (await scanPage(pageUrl));
   const domain = domainOf(pageUrl);
   const ranked = page.trusted === false ? [] : rankCandidates(page.candidates || []);
@@ -480,6 +483,8 @@ export async function resolveLocalIcon(pageUrl, { page = null, name = '', afterO
 
 /** Custom icon from a pasted image link. */
 export async function iconFromImageUrl(url) {
+  if (!enabled('icons')) throw Error('Enable online icon lookup in Privacy and access.');
+  await requestSite(normalizeUrl(url));
   const img = await loadImage(normalizeUrl(url));
   return { kind: 'data', dataUrl: renderTile(img, 'custom'), source: 'custom' };
 }

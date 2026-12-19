@@ -12,9 +12,7 @@ import { createSearch, ENGINES } from './search.js';
 import { flip, exit, measure, play, reducedMotion } from './motion.js';
 import { openNotes, NOTES_ICON } from './notes.js';
 import { setClock24 } from './timefmt.js';
-import { loadGoogleAccounts } from './google-widget.js';
-import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
-import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
+import { requestSite, accessItems, enabled, loadAccess, resetAccess } from './access.js';
 import { pictureColors, clockFillFor, swatchBg, BASE_SWATCHES } from './palette.js';
 
 // Built-in Notes app: a tile like any other, opening the notes overlay (newtab.html#notes).
@@ -42,12 +40,8 @@ const DEFAULT_SETTINGS = {
   searchEngine: 'google',  // last service used in the search bar
   watchOn: true,           // Keep watching row; off gives widgets more room
   watchInWork: false,      // Keep watching also in Work mode
-  continueWatching: true, // Keep watching: Prime Video
-  watchNetflix: true,      // Keep watching: Netflix
-  watchHotstar: true,      // Keep watching: JioHotstar
   modesOn: true,           // false = one mode: no Chill/Work switcher
   splitModes: false,       // "Separate setups": Chill and Work keep their own settings
-  updateCheck: true,       // once a day, ask GitHub whether a newer BetterTab is out
   weatherOn: false,        // off until you turn it on (it needs a location)
   weatherUnit: 'celsius',  // 'celsius' | 'fahrenheit'
   weatherLoc: null,        // null = not set yet, { auto: true } = my location, else a city { name, lat, lon }
@@ -62,9 +56,9 @@ const DEFAULT_SETTINGS = {
 // Services that can show a "Keep watching" card. To add one: a content-script
 // adapter (js/watch-<id>.js) plus an entry here.
 const WATCH_SERVICES = [
-  { id: 'prime', name: 'Prime Video', setting: 'continueWatching', color: '#1399ff', match: /primevideo\.com|amazon\.[a-z.]+\/(gp\/video|prime)/i },
-  { id: 'netflix', name: 'Netflix', setting: 'watchNetflix', color: '#e50914', match: /netflix\.com/i },
-  { id: 'hotstar', name: 'JioHotstar', setting: 'watchHotstar', color: '#1f6fe5', match: /hotstar\.com/i },
+  { id: 'prime', name: 'Prime Video', color: '#1399ff', match: /primevideo\.com|amazon\.[a-z.]+\/(gp\/video|prime)/i },
+  { id: 'netflix', name: 'Netflix', color: '#e50914', match: /netflix\.com/i },
+  { id: 'hotstar', name: 'JioHotstar', color: '#1f6fe5', match: /hotstar\.com/i },
 ];
 const watchKey = (id) => 'watch:' + id;
 
@@ -105,7 +99,7 @@ function loadClock(st = state) {
 }
 
 // Settings that always stay the same in both modes, even with separate setups.
-const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck'];
+const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop'];
 
 /**
  * Bring stored state up to date and line it up with the active mode:
@@ -232,7 +226,6 @@ const MODES = [
       ['YouTube', 'https://www.youtube.com/'],
       ['Netflix', 'https://www.netflix.com/'],
       ['Prime Video', 'https://www.primevideo.com/'],
-      ['Spotify', 'https://open.spotify.com/'],
     ],
   },
   {
@@ -547,7 +540,7 @@ const tip = $('#tip');
 function iconSrc(app) {
   if (app.builtin === 'notes') return NOTES_ICON;
   if (!app.icon) return iconCache.get(app.id) || letterTile(app.name);
-  if (app.icon.kind === 'remote') return app.icon.url;
+  if (app.icon.kind === 'remote') return enabled('icons') ? app.icon.url : letterTile(app.name);
   return iconCache.get(app.id) || letterTile(app.name);
 }
 
@@ -622,6 +615,7 @@ function needsIcon(app) {
   if (!app.icon) return true;
   const src = app.icon.source;
   if (src === 'custom') return false;
+  if (src === 'letter' && enabled('icons') && app.icon.offline) return true;
   const stale = app.icon.kind === 'data' && Date.now() - (app.icon.at || 0) > ICON_TTL;
   const oldPipeline = (app.icon.pv || 1) < ICON_PIPELINE;
   // Try Brandfetch once for icons found before a client ID was set.
@@ -712,7 +706,7 @@ async function applyIcon(app, res) {
     iconCache.delete(app.id);
     await store.remove('icon:' + app.id);
   } else {
-    app.icon = { kind: 'data', source: res.source, at: Date.now(), pv: ICON_PIPELINE };
+    app.icon = { kind: 'data', offline: !enabled('icons'), source: res.source, at: Date.now(), pv: ICON_PIPELINE };
     iconCache.set(app.id, res.dataUrl);
     showIcon(app.id, res.dataUrl);
     await store.set({ ['icon:' + app.id]: res.dataUrl });
@@ -932,7 +926,7 @@ let lookupSeq = 0;
 
 function setPreview() {
   const img = draft.icon
-    ? (draft.icon.kind === 'remote' ? draft.icon.url : draft.icon.dataUrl)
+    ? (draft.icon.kind === 'remote' ? (enabled('icons') ? draft.icon.url : null) : draft.icon.dataUrl)
     : null;
   const spin = f.prevIcon.querySelector('.spinner');
   f.prevIcon.querySelectorAll('img').forEach((x) => x.remove());
@@ -1028,7 +1022,11 @@ $('#iconAutoBtn').addEventListener('click', () => {
   let url;
   try { url = normalizeUrl(f.url.value); } catch (e) { showError(e.message); return; }
   draft.url = url;
-  withBusy(() => resolveIcon(url, { brandfetchId: state.settings.brandfetchId, name: draft.name }));
+  withBusy(async () => {
+    if (!enabled('icons')) throw Error('Enable online icon lookup in Privacy and access.');
+    await requestSite(url);
+    return resolveIcon(url, { brandfetchId: state.settings.brandfetchId, name: draft.name });
+  });
 });
 
 $('#appCancel').addEventListener('click', () => { lookupSeq++; dlg.close(); });
@@ -1126,7 +1124,7 @@ function savePopIcons() {
   clearTimeout(popSaveTimer);
   popSaveTimer = setTimeout(() => store.set({ [POP_KEY]: popIcons }), 400);
 }
-const popSrc = (icon) => (icon.kind === 'remote' ? icon.url : icon.dataUrl);
+const popSrc = (icon) => (icon.kind === 'remote' ? (enabled('icons') ? icon.url : letterTile('App')) : icon.dataUrl);
 // A saved pick is reusable once it has a plain icon (nothing drawn behind it).
 const popFresh = (v) => v && Date.now() - v.at < POP_TTL && (v.icon?.kind === 'remote' || !!v.bare);
 const popPending = new Set();
@@ -1310,9 +1308,9 @@ async function renderPopular({ fan = false } = {}) {
     b.querySelector('.pop-name').textContent = name;
     const img = b.querySelector('img');
     img.referrerPolicy = 'strict-origin-when-cross-origin';
-    img.src = hit ? popSrc(hit) : `https://www.google.com/s2/favicons?domain=${host}&sz=64`;
+    img.src = !enabled('icons') ? letterTile(name) : hit ? popSrc(hit) : `https://www.google.com/s2/favicons?domain=${host}&sz=64`;
     img.onerror = () => { img.onerror = null; img.parentElement.classList.add('full'); img.src = letterTile(name); };
-    if (!popFresh(saved)) queuePopIcon(name, url, host);
+    if (enabled('icons') && !popFresh(saved)) queuePopIcon(name, url, host);
     b.addEventListener('click', async () => {
       if (b.classList.contains('added')) {
         // Ticked: untick to take it off the bar.
@@ -1596,7 +1594,7 @@ const SETTINGS = [
     icon: ICON.watch,
     summary: () => {
       if (!watchShown()) return modesOn() ? `Off in ${profile().name}` : 'Off';
-      const on = WATCH_SERVICES.filter((svc) => state.settings[svc.setting] !== false).map((svc) => svc.name);
+      const on = WATCH_SERVICES.filter((svc) => enabled(svc.id)).map((svc) => svc.name);
       return on.length ? on.join(', ') : 'Off';
     },
     items: [
@@ -1614,15 +1612,7 @@ const SETTINGS = [
         },
         onChange: () => renderContinue(),
       },
-    ].concat(WATCH_SERVICES.map((svc) => ({
-      type: 'toggle', key: svc.setting, label: svc.name, advanced: true, when: () => watchShown(),
-      hint: {
-        prime: 'Your last show with time left',
-        netflix: 'Artwork appears once you’ve browsed Netflix in this browser',
-        hotstar: 'Best effort: JioHotstar’s pages change often',
-      }[svc.id],
-      onChange: async (on) => { if (!on) await store.remove(watchKey(svc.id)); renderContinue(); },
-    }))),
+    ].concat(accessItems(WATCH_SERVICES, () => { settingsUI.refresh(); renderContinue(); })),
   },
   {
     id: 'weather',
@@ -1691,44 +1681,15 @@ const SETTINGS = [
   },
   {
     id: 'about',
-    title: 'About',
+    title: 'Privacy and access',
     icon: ICON.about,
-    summary: () => `BetterTab ${appVersion}${updateFound ? ` · ${updateFound.version} is out` : ''}`,
-    items: [
-      {
-        type: 'toggle', key: 'updateCheck', label: 'Tell me about new versions',
-        hint: 'Checks GitHub once a day and shows a small notice',
-        onChange: (v) => { if (v) showUpdate(); else hideUpdate(); },
-      },
-      {
-        type: 'buttons', label: 'Updates', hint: () => updateHint,
-        buttons: [
-          { label: 'Check now', onClick: async () => {
-            updateHint = 'Checking…'; settingsUI.refresh();
-            try {
-              updateFound = await checkForUpdate({ force: true, ignoreDismissed: true });
-              updateHint = updateFound ? `BetterTab ${updateFound.version} is out` : `You have the latest version (${appVersion})`;
-              if (updateFound) showUpdate({ again: true });
-            } catch { updateHint = 'Couldn’t reach GitHub. Try again later.'; }
-            settingsUI.refresh();
-          } },
-          { label: 'Releases', onClick: () => window.open(`https://github.com/${REPO}/releases`, '_blank', 'noopener') },
-        ],
-      },
-      {
-        type: 'buttons', label: 'Install here', when: () => canUpdateInPlace(),
-        hint: () => (updateFolder ? `Updates install into your “${updateFolder}” folder. Update now installs the latest version from GitHub.` : 'Update now installs the latest version from GitHub. The first time, it asks for the folder BetterTab is installed in.'),
-        buttons: [
-          { label: 'Update now', kind: 'primary', onClick: async () => {
-            try { updateFound = await checkForUpdate({ force: true, ignoreDismissed: true }); } catch { updateFound = null; }
-            if (!updateFound) { updateHint = `You have the latest version (${appVersion})`; settingsUI.refresh(); return; }
-            showUpdate({ again: true });
-            await runUpdate(updateFound, $('#updNote'), null);
-          } },
-          { label: 'Forget folder', onClick: async () => { await forgetFolder(); updateFolder = ''; settingsUI.refresh(); } },
-        ],
-      },
-    ],
+    summary: () => 'BetterTab Personal · Manual updates',
+    items: accessItems([
+      { id: 'spotify', name: 'Spotify Web Player', hint: 'Control playback and remember eight recent tracks on this device. Turning this off clears them.' },
+      { id: 'gmail', name: 'Gmail account detection', hint: 'Read signed-in inbox feeds for the Gmail widget. Only account addresses and slot numbers are saved.' },
+      { id: 'icons', name: 'Online icon lookup', hint: 'Send app names and domains to Apple, Google, Brandfetch and the sites you add.' },
+      { id: 'location', name: 'Device location', hint: 'Weather shares approximate coordinates with Open-Meteo. Choose a city instead to keep this off.' },
+    ], () => location.reload()),
   },
 ];
 
@@ -1760,11 +1721,14 @@ async function resetClock() {
 
 async function exportBackup() {
   const all = await store.getAll();
-  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
+  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|access|music|watch|wx|upd):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
   // The Events widget's calendar link is a secret address (anyone with it can read the calendar):
   // it stays on this computer too. After a restore, the widget asks to connect again.
   for (const p of all.state?.profiles || []) {
-    for (const w of p.widgets || []) if (w.type === 'agenda' && w.data?.url) { w.data = { ...w.data }; delete w.data.url; }
+    for (const w of p.widgets || []) {
+      if (w.type === 'agenda' && w.data) delete w.data.url;
+      if (w.type === 'gaccounts' && w.data) delete w.data.hidden;
+    }
   }
   const blob = new Blob([JSON.stringify({ betterTab: 1, ...all }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -1782,6 +1746,7 @@ async function resetEverything() {
   }))) return;
   clearTimeout(saveTimer);
   selfWrite = true;
+  await resetAccess();
   await store.clear();
   await clearWallpapers().catch(() => {});
   await removeEngine().catch(() => {});
@@ -1791,7 +1756,7 @@ async function resetEverything() {
  * What a backup may restore, checked before anything is saved. Only three things come in: the
  * main state (apps, modes, widgets, settings), notes, and app icons. Everything else in the file
  * (update records, sign-ins, caches) is ignored: those belong to this computer only, and a file
- * from someone else must never be able to set them (e.g. where Update now downloads from).
+ * from someone else must never be able to set them.
  * Throws when the file isn't a usable backup, so a broken file can't leave the new tab blank.
  */
 function checkBackup(data) {
@@ -1806,6 +1771,7 @@ function checkBackup(data) {
     p.apps = (p.apps || []).filter((a) => obj(a) && typeof a.id === 'string' && typeof a.url === 'string');
     // Unknown widget types are skipped so the rest of the backup still imports.
     p.widgets = (p.widgets || []).filter((w) => obj(w) && typeof w.id === 'string' && typeof w.type === 'string' && isKnownWidget(w.type));
+    for (const w of p.widgets) if (w.type === 'agenda' && w.data) delete w.data.url;
     if (typeof p.name !== 'string') p.name = p.id;
   }
   if (st.settings != null && !obj(st.settings)) throw new Error('bad settings');
@@ -2359,11 +2325,9 @@ async function weatherCoords() {
   if (!loc.auto) return { lat: loc.lat, lon: loc.lon, name: loc.name };
   try {
     const pos = await currentPosition();
-    await store.set({ 'wx:coords': pos });
     return { ...pos, name: '' };
   } catch {
-    const saved = (await store.get('wx:coords'))['wx:coords'];
-    return saved ? { ...saved, name: '' } : null;
+    return null;
   }
 }
 
@@ -2418,12 +2382,12 @@ function renderLocationRow(el) {
     const btn = el.querySelector('#useMyLoc');
     btn.disabled = true; btn.textContent = 'Finding you…';
     try {
-      const pos = await currentPosition();   // the browser asks for permission here
-      await store.set({ 'wx:coords': pos });
+      if (!enabled('location')) throw new Error('Location disabled');
+      await currentPosition();
       state.settings.weatherLoc = { auto: true };
       save(); refreshWeather(true);
     } catch {
-      $('#locLabel').textContent = 'Couldn’t get your location. Allow it for this page, or search a city.';
+      $('#locLabel').textContent = 'Couldn’t get your location. Enable Device location in Privacy and access, or search a city.';
       btn.disabled = false; btn.textContent = 'Use my location';
       return;
     }
@@ -2526,7 +2490,7 @@ function serviceIcon(svc) {
   for (const p of state.profiles) {
     for (const a of p.apps) {
       if (svc.match.test(a.url)) {
-        if (a.icon?.kind === 'remote') return a.icon.url;
+        if (a.icon?.kind === 'remote') return enabled('icons') ? a.icon.url : letterTile(a.name);
         if (iconCache.has(a.id)) return iconCache.get(a.id);
       }
     }
@@ -2536,7 +2500,7 @@ function serviceIcon(svc) {
 
 async function renderContinue() {
   const shown = watchShown(); // per mode
-  const on = !shown ? [] : WATCH_SERVICES.filter((svc) => state.settings[svc.setting] !== false);
+  const on = !shown ? [] : WATCH_SERVICES.filter((svc) => enabled(svc.id));
   const got = on.length ? await store.get(on.map((svc) => watchKey(svc.id))) : {};
   const items = on
     .map((svc) => ({ svc, rec: got[watchKey(svc.id)] }))
@@ -2730,115 +2694,9 @@ const widgets = createWidgetLayer({
 
 /* ============================ boot ============================ */
 
-// Look again when you come back to the tab (e.g. after opening Gmail).
-document.addEventListener('visibilitychange', () => { if (!document.hidden && state) addGoogleFolder(); });
-// The first time Gmail accounts are found on this browser, a "Gmail accounts" widget is added
-// for them (once; remove it and it stays gone, and it's always in + → Widgets).
-async function addGoogleFolder() {
-  if (state.gaccAdded) return;
-  const list = await loadGoogleAccounts().catch(() => []);
-  if (!list.length) return; // not signed in to Gmail yet: try again later
-  state.gaccAdded = true;
-  save();
-  if (!state.profiles.some((p) => (p.widgets || []).some((w) => w.type === 'gaccounts'))) {
-    if (state.settings.widgetsShown === false) { state.settings.widgetsShown = true; applyWidgetsShown(); }
-    widgets.add('gaccounts');
-  }
-}
-
-/* ---------- "A new version is out" (js/updates.js) ---------- */
-let appVersion = '', updateFound = null, updateHint = 'Checks for a new version once a day', updateFolder = '';
-folderName().then((n) => { updateFolder = n; }).catch(() => {});
-currentVersion().then((v) => { appVersion = v; });
-function hideUpdate() {
-  const el = $('#updNote');
-  if (!el) return;
-  el.classList.remove('in');
-  setTimeout(() => el.remove(), 300);
-}
-const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
-const NOTE_SUB = (inPlace) => (inPlace
-  ? 'Installs in a few seconds. Your settings, notes and wallpapers stay.'
-  : 'Download it, unzip it over your BetterTab folder, then press ↻ on the extensions page.');
-
-/** The update card: BetterTab's icon, the version change, a progress bar while it installs. */
-async function showUpdate({ again = false } = {}) {
-  if (state.settings.updateCheck === false) return;
-  const rel = again ? updateFound : await checkForUpdate().catch(() => null);
-  if (!rel) return;
-  updateFound = rel;
-  $('#updNote')?.remove();
-  const el = document.createElement('div');
-  el.id = 'updNote';
-  el.className = 'upd-note';
-  el.setAttribute('role', 'status');
-  const inPlace = canUpdateInPlace();
-  el.innerHTML = `
-    <div class="upd-top">
-      <img class="upd-logo" src="assets/icon48.png" alt="">
-      <div class="upd-titles"><span class="upd-kicker">Update available</span><b class="upd-title"></b><span class="upd-ver"></span></div>
-      <button type="button" class="upd-x" aria-label="Dismiss until the next version" title="Dismiss until the next version">${X_ICON}</button>
-    </div>
-    <p class="upd-sub"></p>
-    <div class="upd-bar" hidden><span></span></div>
-    <div class="upd-btns">${inPlace ? '<button type="button" class="upd-btn primary wide" data-k="go">Update now</button>' : ''}<a class="upd-btn" target="_blank" rel="noopener" data-k="notes">What’s new</a><a class="upd-btn${inPlace ? '' : ' primary'}" target="_blank" rel="noopener" data-k="dl">Download</a></div>`;
-  el.querySelector('.upd-title').textContent = `BetterTab ${rel.version}`;
-  el.querySelector('.upd-ver').textContent = appVersion ? `You have ${appVersion}` : '';
-  el.querySelector('.upd-sub').textContent = NOTE_SUB(inPlace);
-  el.querySelector('[data-k="notes"]').href = rel.notes;
-  el.querySelector('[data-k="dl"]').href = rel.download;
-  el.querySelector('[data-k="go"]')?.addEventListener('click', (e) => runUpdate(rel, el, e.currentTarget));
-  el.querySelector('.upd-x').addEventListener('click', () => { dismissUpdate(rel.version); hideUpdate(); });
-  document.body.append(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-}
-
-// Before the folder picker opens (first time only): say exactly which folder to choose.
-const askForFolder = () => uiConfirm({
-  title: 'Choose your BetterTab folder',
-  message: 'Next, pick the folder BetterTab is installed in: the one you chose with “Load unpacked”, with manifest.json inside. Then allow BetterTab to edit it.\n\nNot sure where it is? Open chrome://extensions, click Details on BetterTab and look at “Loaded from”.',
-  confirmLabel: 'Choose folder',
-});
-
-// "Update now" (js/updater.js): writes the new release into the BetterTab folder, then reloads.
-async function runUpdate(rel, note, btn) {
-  const sub = note?.querySelector('.upd-sub'), bar = note?.querySelector('.upd-bar');
-  const say = (t, bad = false) => { if (sub) { sub.textContent = t; sub.classList.toggle('upd-err', bad); } else if (bad) uiAlert({ title: 'Couldn’t update', message: t }); };
-  const progress = (f) => {
-    if (!bar) return;
-    bar.hidden = f == null;
-    if (f != null) bar.firstElementChild.style.width = `${Math.round(f * 100)}%`;
-  };
-  if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
-  note?.classList.add('busy');
-  try {
-    await installUpdate(rel, (t, f) => { say(t); progress(f); }, { beforePick: askForFolder });
-    note?.classList.add('done');
-  } catch (e) {
-    note?.classList.remove('busy');
-    progress(null);
-    if (btn) { btn.disabled = false; btn.textContent = 'Update now'; }
-    if (e?.name === 'AbortError') { say(NOTE_SUB(true)); return; } // closed the folder picker
-    say(`${e?.message || 'The update didn’t finish.'} You can also use Download.`, true);
-  }
-}
-// After an update: a short confirmation on the next new tab.
-async function sayUpdated() {
-  const v = (await store.get(JUST_UPDATED))[JUST_UPDATED];
-  if (!v) return;
-  store.remove(JUST_UPDATED);
-  if (v !== appVersion && v !== (await currentVersion())) return; // didn't take (e.g. not reloaded from that folder)
-  const el = document.createElement('div');
-  el.className = 'upd-note upd-done';
-  el.setAttribute('role', 'status');
-  el.innerHTML = `<div class="upd-top"><img class="upd-logo" src="assets/icon48.png" alt=""><div class="upd-titles"><span class="upd-kicker upd-ok">Updated</span><b class="upd-title"></b><span class="upd-ver">Your settings, notes and wallpapers are all here.</span></div></div>`;
-  el.querySelector('.upd-title').textContent = `BetterTab ${v}`;
-  document.body.append(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 400); }, 5000);
-}
-
 async function boot() {
+  await loadAccess();
+  await store.remove(['pinterest:auth', 'jira:auth', 'gitlab:auth', 'wx:coords']);
   store.remove('watch:youtube'); // Keep watching no longer supports YouTube
   store.remove('gacc:seen');     // the old Gmail-page account list (accounts now come from Gmail's feed)
   const got = await store.get('state');
@@ -2861,11 +2719,8 @@ async function boot() {
   await renderContinue().catch(() => {});
   showWidgetsFirst();
   refreshWeather();
-  addGoogleFolder();
   setTimeout(showClockFirst, 1500); // a wallpaper that never loads still gets its clock
   setTimeout(showWidgetsFirst, 1500); // and widgets show even if something above got stuck
-  setTimeout(() => showUpdate(), 1500); // after the page has settled
-  setTimeout(() => sayUpdated(), 900);
 
   setTimeout(() => { booted = true; }, 600);
   // Notes opens from its tile, search or a folder via #notes.
