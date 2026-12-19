@@ -1147,7 +1147,17 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const left = b.left - scrollX + Math.max(0, (viewW - canvasW) / 2);
     // When it scrolls sideways, the widgets end a little higher to make room for the scrollbar.
     view = { left: b.left, right: b.right, bottom: b.bottom - (maxX > 0 ? 24 : 0), maxX, canvasW, viewW };
-    const g = { across, down, left, top: b.top, pitch, pitchY, unit, gap, gapY };
+    // Tall Spotify cards can use less vertical space than six square grid cells.
+    // Reserve a distinct stop for each height even on a short laptop viewport.
+    const available = Math.max(1, view.bottom - b.top);
+    const step = Math.min(42, available / 9);
+    const spotifyHeights = {};
+    for (let n = 2; n <= 6; n++) {
+      const h = Math.min(n * pitchY - gapY, available - (6 - n) * step);
+      spotifyHeights[n] = h;
+      layer.style.setProperty('--spotify-h' + n, h + 'px');
+    }
+    const g = { across, down, left, top: b.top, pitch, pitchY, unit, gap, gapY, spotifyHeights, available };
     const key = `${across}:${down}:${left}:${b.top}:${pitch}:${pitchY}`;
     if (key !== gridKey) {
       gridKey = key;
@@ -1300,11 +1310,9 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
 
   // Size changes from the gear menu. False when the bigger size has no room.
   function resizeGrid(g, w, rows) {
-    if (w.type !== 'spotify' || rows <= g.down || rows < 5) return g;
-    const b = bounds();
-    const minUnit = 140 / (2 + g.gap / g.unit);
-    return minUnit * (rows + (rows - 1) * g.gapY / g.unit) <= b.bottom - b.top
-      ? {...g, down:rows} : g;
+    if (w.type !== 'spotify' || rows < 4) return g;
+    const maxStart = Math.floor((g.available - g.spotifyHeights[rows] + .01) / g.pitchY);
+    return {...g, down: rows + Math.min(maxStart, Math.max(0, g.down - rows))};
   }
 
   function resizeTo(w, size) {
@@ -1779,7 +1787,8 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       const [cw, ch] = cellsOf(w);
       const taken = takenBy(placed);
       const want = wantOf(g, w, cw);
-      let p = fitsAt(g, taken, want.x, want.y, cw, ch) ? want : nearestSpot(g, taken, want.x, want.y, cw, ch);
+      const area = resizeGrid(g, w, ch);
+      let p = fitsAt(area, taken, want.x, want.y, cw, ch) ? want : nearestSpot(area, taken, want.x, want.y, cw, ch);
       if (p && (w.gx !== p.x || w.gy !== p.y)) { w.gx = p.x; w.gy = p.y; changed = true; }
       // No room on this window size: keep it on screen rather than hide it.
       if (!p) p = { x: Math.max(0, Math.min(want.x, g.across - cw)), y: Math.max(0, Math.min(want.y, g.down - ch)) };
@@ -1851,7 +1860,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         const span = (n,max=4) => Math.max(2, Math.min(max, Math.round(n)));
         const pid = e.pointerId;
         let pending, frame, latest;
-        const width = cols * g.pitch - g.gap, height = rows * g.pitchY - g.gapY;
+        const width = cols * g.pitch - g.gap, height = g.spotifyHeights[rows];
         const limit = (n, pitch, gap, max=4) => Math.max(2 * pitch - gap, Math.min(max * pitch - gap, n));
         edge.setPointerCapture(pid);
         el.classList.add('sp-sizing');
@@ -1865,24 +1874,27 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
           const px = limit(width + dx * (latest.clientX - e.clientX), g.pitch, g.gap);
           const cw = span((px + g.gap) / g.pitch);
           const maxRows = cw === 4 ? 6 : 4;
-          const py = limit(height + dy * (latest.clientY - e.clientY), g.pitchY, g.gapY, maxRows);
-          const ch = span((py + g.gapY) / g.pitchY, maxRows);
+          const stops = g.spotifyHeights;
+          const py = Math.max(stops[2], Math.min(stops[maxRows], height + dy * (latest.clientY - e.clientY)));
+          let ch = 2;
+          while (ch < maxRows && py >= (stops[ch] + stops[ch+1]) / 2) ch++;
           const size = cw + 'x' + ch;
           const gx = w.gx + (west ? cols - cw : 0);
-          const gy = w.gy + (north ? rows - ch : 0);
-          if (cw * ch > budget || (snap && !fitsAt(resizeGrid(g, w, ch), taken, gx, gy, cw, ch))) {
+          const area = resizeGrid(g, w, ch);
+          const gy = Math.max(0, Math.min(area.down - ch, w.gy + (north ? rows - ch : 0)));
+          if (cw * ch > budget || (snap && !fitsAt(area, taken, gx, gy, cw, ch))) {
             el.classList.add('sp-blocked');
             return;
           }
           el.classList.remove('sp-blocked');
           const pos = snap ? cellPx(g, {x:gx, y:gy}) : clampTo(
             parseFloat(initial.left) + (west ? cols - cw : 0) * g.pitch,
-            parseFloat(initial.top) + (north ? rows - ch : 0) * g.pitchY,
-            cw * g.pitch - g.gap, ch * g.pitchY - g.gapY);
+            parseFloat(initial.top) + (north ? height - stops[ch] : 0),
+            cw * g.pitch - g.gap, stops[ch]);
           Object.assign(el.style, {
             width: px + 'px', height: py + 'px',
             left: (parseFloat(initial.left) + (west ? width - px : 0)) + 'px',
-            top: (parseFloat(initial.top) + (north ? height - py : 0)) + 'px',
+            top: Math.max(g.top, Math.min(view.bottom - py, parseFloat(initial.top) + (north ? height - py : 0))) + 'px',
           });
           pending = { size, gx, gy, x:pos.x / innerWidth, y:pos.y / innerHeight };
         }
@@ -2033,14 +2045,14 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       navigator.vibrate?.(8);
     }
     const snapping = gridOn();
-    const g = grid();
     const [cw, ch] = cellsOf(w);
+    const g = resizeGrid(grid(), w, ch);
     const taken = takenBy(getList(), w);
     // Letting go without moving puts it back where it was.
     let target = snapping && w.gx != null && fitsAt(g, taken, w.gx, w.gy, cw, ch) ? { x: w.gx, y: w.gy } : null;
     if (snapping) {
       slot.style.width = (cw * g.pitch - g.gap) + 'px';
-      slot.style.height = (ch * g.pitchY - g.gapY) + 'px';
+      slot.style.height = (w.type === 'spotify' ? g.spotifyHeights[ch] : ch * g.pitchY - g.gapY) + 'px';
     }
     showZones(true);
 
