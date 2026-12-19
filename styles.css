@@ -2965,12 +2965,6 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .type-spotify:not(.theme-own) :is(.mu-top b,.sp-panel header b,.sp-panel a) { color:inherit; }
 .type-spotify:not(.theme-own) :is(.mu-connect,[data-action=toggle],.sp-panel #play,.sp-panel button[aria-pressed=true],.sp-panel form button) { background:var(--accent,#fff); color:#101817; }
 .type-spotify:not(.theme-own) :is(input,progress) { accent-color:var(--accent,#fff); }
-.type-spotify .sp-grip {
-  display:block; flex:none; width:14px; height:21px; cursor:grab; touch-action:none;
-  background:radial-gradient(circle,currentColor 1px,transparent 1.4px) center/6px 6px;
-  opacity:.58; user-select:none;
-}
-.type-spotify .sp-grip:hover { opacity:1; }
 .type-spotify.dragging .sp-panel iframe { pointer-events:none; }
 .type-spotify .w-body[data-art=none] :is(.mu-art,.mu-back,.sp-track img),
 .type-spotify .no-progress :is(.mu-progress,.sp-seek),
@@ -3037,3 +3031,21 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
   .type-spotify .sp-panel .transport :is(#shuffle,#repeat) { order:2; }
   .type-spotify .no-extras .transport::after { display:none; }
 }
+
+/* Invisible resize regions keep the header available for moving the card. */
+.widget.type-spotify:is(.size-3x2,.size-3x3,.size-3x4) { width:calc(3 * var(--wu) + 2 * var(--wg)); }
+.widget.type-spotify:is(.size-2x3,.size-3x3,.size-4x3) { height:calc(3 * var(--wu) + 2 * var(--wgy)); }
+.widget.type-spotify.size-3x2 { height:calc(2 * var(--wu) + var(--wgy)); }
+.widget.type-spotify.size-3x4 { height:calc(4 * var(--wu) + 3 * var(--wgy)); }
+.widget.type-spotify.size-2x3 { width:calc(2 * var(--wu) + var(--wg)); }
+.widget.type-spotify.size-4x3 { width:calc(4 * var(--wu) + 3 * var(--wg)); }
+.sp-edge { position:absolute; z-index:4; touch-action:none; user-select:none; width:18px; height:18px; }
+.sp-edge:is(.n,.s) { left:18px; right:18px; width:auto; height:6px; }
+.sp-edge:is(.w,.e) { top:18px; bottom:18px; height:auto; width:6px; }
+.sp-edge:is(.n,.ne,.nw) { top:0; }
+.sp-edge:is(.s,.se,.sw) { bottom:0; }
+.sp-edge:is(.w,.nw,.sw) { left:0; }
+.sp-edge:is(.e,.ne,.se) { right:0; }
+.widget.sp-sizing { outline:2px solid var(--accent); transition:none; }
+.widget.sp-blocked { outline-color:#ffa77c; }
+.widget.sp-sizing iframe { pointer-events:none; }

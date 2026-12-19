@@ -33,7 +33,7 @@ export const spotify = {
     { label: 'Show progress', get: () => data.progress !== false, set: v => { data.progress = v; } },
     { label: 'Shuffle and repeat', get: () => data.extras !== false, set: v => { data.extras = v; } },
     { label: 'Show artist', get: () => data.artist !== false, set: v => { data.artist = v; } },
-    { note: 'Drag the dotted grip to move. Right-click → Appearance changes size and theme.' },
+    { note: 'Drag an edge or corner to resize. Drag the header to move.' },
   ],
   mount(body, {data = {}} = {}) {
     body.dataset.art = data.art || 'auto';
@@ -42,7 +42,7 @@ export const spotify = {
     body.classList.toggle('no-artist', data.artist === false);
     body.innerHTML = `<div class="music">
       <div class="mu-back"></div>
-      <div class="mu-top"><span class="sp-grip" title="Drag to move · Right-click for settings"></span><b>Spotify</b><button class="mu-library">Library</button><span role="status"></span><button class="mu-history">Recent</button></div>
+      <div class="mu-top"><b>Spotify</b><button class="mu-library">Library</button><span role="status"></span><button class="mu-history">Recent</button></div>
       <div class="mu-main">
         <div class="mu-art">♫<img alt="" referrerpolicy="no-referrer" hidden></div>
         <div class="mu-info"><strong></strong><div class="mu-artist"></div>

@@ -34,7 +34,8 @@ const nameShown = (w) => {
 
 export const WIDGET_SIZES = [['2x2', '2×2'], ['2x4', '2×4'], ['4x2', '4×2'], ['4x4', '4×4']];
 const LEGACY_SIZE = { s: '2x2', m: '4x2', l: '4x4', xl: '4x4', '6x4': '4x4' }; // 6×4 is gone: 4×4 is the largest
-const CELLS = { '2x2': [2, 2], '2x4': [2, 4], '4x2': [4, 2], '4x4': [4, 4], '6x4': [6, 4] }; // [across, down]
+const intermediate = { '2x3':[2,3], '3x2':[3,2], '3x3':[3,3], '3x4':[3,4], '4x3':[4,3] };
+const CELLS = { ...intermediate, '2x2': [2, 2], '2x4': [2, 4], '4x2': [4, 2], '4x4': [4, 4], '6x4': [6, 4] }; // [across, down]
 // Laptop screens (MacBook Air 13", MacBook Pro 14", most 13–14" laptops: under 1600 points wide)
 // get a fixed 14 columns, so widgets aren't squeezed. Wider screens fit as many as before.
 const LAPTOP_W = 1600;
@@ -51,7 +52,7 @@ function applySize(w) {
   if (LEGACY_SIZE[w.size]) w.size = LEGACY_SIZE[w.size];
   // Before sizes read columns × rows, "2x4" meant the wide size; those become 4x2 once.
   if (!w.sz) { if (w.size === '2x4') w.size = '4x2'; w.sz = 2; }
-  if (!sizesOf(w.type).some(([id]) => id === w.size)) w.size = WIDGET_TYPES[w.type]?.size || sizesOf(w.type)[0][0];
+  if (!(w.type === 'spotify' && Object.hasOwn(intermediate, w.size)) && !sizesOf(w.type).some(([id]) => id === w.size)) w.size = WIDGET_TYPES[w.type]?.size || sizesOf(w.type)[0][0];
   delete w.shape; // every widget is the soft shape now
   delete w.hideButtons; // settings live in the right-click menu
   return w.size;
@@ -1332,6 +1333,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       connect: () => openConnect(w),
       // 'Settings' from inside a widget (e.g. an empty world clock's 'Choose cities')
     });
+    if (w.type === 'spotify') enableSpotifyResize(el, w);
     enableDrag(el, w);
     return el;
   }
@@ -1817,6 +1819,84 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   const LIFT = 4;      // px of movement before it lifts
   const HOLD = 300;    // ms to press and hold anywhere else in the widget to pick it up
   const WOBBLE = 6;    // px the pointer may drift while holding
+  // The opposite edge stays fixed. Preview with CSS only so playback survives resizing.
+  function enableSpotifyResize(el, w) {
+    for (const side of ['n','s','e','w','ne','nw','se','sw']) {
+      const edge = document.createElement('span');
+      edge.className = 'sp-edge ' + side;
+      edge.title = 'Drag to resize';
+      edge.style.cursor = side + '-resize';
+      el.append(edge);
+      edge.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || !e.isPrimary) return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+        const g = grid(), snap = gridOn(), taken = takenBy(getList(), w);
+        const [cols, rows] = cellsOf(w);
+        const west = side.includes('w'), north = side.includes('n');
+        const dx = west ? -1 : Number(side.includes('e'));
+        const dy = north ? -1 : Number(side.includes('s'));
+        const initial = { left: el.style.left, top: el.style.top };
+        const budget = Math.max(capacity(), usedCells(getList())) - usedCells(getList(), w);
+        const span = n => Math.max(2, Math.min(4, Math.round(n)));
+        const pid = e.pointerId;
+        let preview = w.size, pending;
+        edge.setPointerCapture(pid);
+        el.classList.add('sp-sizing');
+        function move(ev) {
+          if (ev.pointerId !== pid) return;
+          const cw = span(cols + dx * (ev.clientX - e.clientX) / g.pitch);
+          const ch = span(rows + dy * (ev.clientY - e.clientY) / g.pitchY);
+          const size = cw + 'x' + ch;
+          const gx = w.gx + (west ? cols - cw : 0);
+          const gy = w.gy + (north ? rows - ch : 0);
+          if (cw * ch > budget || (snap && !fitsAt(g, taken, gx, gy, cw, ch))) {
+            el.classList.add('sp-blocked');
+            return;
+          }
+          el.classList.remove('sp-blocked');
+          const pos = snap ? cellPx(g, {x:gx, y:gy}) : clampTo(
+            parseFloat(initial.left) + (west ? cols - cw : 0) * g.pitch,
+            parseFloat(initial.top) + (north ? rows - ch : 0) * g.pitchY,
+            cw * g.pitch - g.gap, ch * g.pitchY - g.gapY);
+          el.classList.replace('size-' + preview, 'size-' + size);
+          preview = size;
+          el.style.left = pos.x + 'px';
+          el.style.top = pos.y + 'px';
+          pending = { size, gx, gy, x:pos.x / innerWidth, y:pos.y / innerHeight };
+        }
+        function finish(commit) {
+          edge.removeEventListener('pointermove', move);
+          edge.removeEventListener('pointerup', up);
+          edge.removeEventListener('lostpointercapture', cancel);
+          edge.removeEventListener('pointercancel', cancel);
+          removeEventListener('keydown', escape, true);
+          removeEventListener('resize', cancel);
+          if (edge.hasPointerCapture(pid)) edge.releasePointerCapture(pid);
+          el.classList.remove('sp-sizing', 'sp-blocked');
+          if (commit && pending && pending.size !== w.size) {
+            Object.assign(w, pending);
+            save();
+            cutEdges();
+          } else {
+            el.classList.replace('size-' + preview, 'size-' + w.size);
+            Object.assign(el.style, initial);
+          }
+        }
+        const cancel = () => finish(false);
+        const up = ev => { if (ev.pointerId === pid) { move(ev); finish(true); } };
+        const escape = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); cancel(); } };
+        edge.addEventListener('pointermove', move);
+        edge.addEventListener('pointerup', up);
+        edge.addEventListener('lostpointercapture', cancel);
+        edge.addEventListener('pointercancel', cancel);
+        addEventListener('keydown', escape, true);
+        addEventListener('resize', cancel);
+      });
+    }
+  }
+
   function enableDrag(el, w) {
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;

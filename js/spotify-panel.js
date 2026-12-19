@@ -5,7 +5,7 @@ export function openMusic(body, back, startView) {
   const panel = document.createElement('div');
   panel.className = 'sp-panel';
   panel.innerHTML = `
-    <header><span class="sp-grip" title="Drag to move · Right-click for settings"></span><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Back</button></header>
+    <header><b>Spotify</b><nav hidden><button data-view="player">Player</button><button data-view="browse">Library</button><button data-view="options">Devices</button></nav><button id="exit">Back</button></header>
     <div role="status"></div>
     <section id="setup" hidden>
       <h2>Connect your Premium account</h2>
