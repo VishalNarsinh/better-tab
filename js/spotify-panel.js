@@ -46,6 +46,7 @@ export function openMusic(body, back, startView) {
       <div id="browse" hidden>
       <form id="search"><input type="text" required placeholder="Search songs or artists" aria-label="Search songs"><button title="Search" aria-label="Search">${icon('search')}</button></form>
       <nav><button id="liked">Liked</button><button id="playlists">Playlists</button><button id="recent">Recent</button><button id="queue">Queue</button></nav>
+      <div class="sp-line sp-collection" hidden><button id="back-lists">‹ Playlists</button><a target="_blank" rel="noopener"></a></div>
       <div id="embed"></div><div id="results"></div><button id="more" hidden>Load more</button></div>
     </section>`;
   body.append(panel);
@@ -224,27 +225,39 @@ export function openMusic(body, back, startView) {
   for (const [id,action] of [['#seek','seek?position_ms='],['#volume','volume?volume_percent=']]) {
     $(id).onchange = e => { e.target.blur(); run(()=>command(action+e.target.value)); };
   }
-  function row(item) {
+  function row(item, playlist=null, position=0) {
     const uri = item.uri;
     if (!/^spotify:(track|playlist):[a-zA-Z0-9]+$/.test(uri)) return;
     const [,kind,id] = uri.split(':');
     const el = document.createElement('div');
     el.className = 'sp-line';
-    const name = document.createElement('a');
+    const inline = kind === 'playlist' || !!playlist;
+    const name = document.createElement(inline ? 'button' : 'a');
+    name.className = 'sp-name';
     name.title = title(item);
     const heading = document.createElement('strong'), subtitle = document.createElement('small');
-    heading.textContent = item.name;
+    heading.textContent = playlist ? (position+1) + '. ' + item.name : item.name;
     subtitle.textContent = item.artists?.map(a=>a.name).join(', ') || item.owner?.display_name || 'Playlist';
     name.append(heading,subtitle);
-    name.href = 'https://open.spotify.com/'+kind+'/'+id;
-    name.target = '_blank'; name.rel = 'noopener';
+    if (kind === 'playlist') {
+      name.title = 'Choose a song from ' + item.name;
+      name.onclick = () => run(() => load('playlists/'+id+'/items',false,item));
+      subtitle.textContent = 'Choose a song ›';
+    } else if (!playlist) {
+      name.href = 'https://open.spotify.com/'+kind+'/'+id;
+      name.target = '_blank'; name.rel = 'noopener';
+    }
     const play = document.createElement('button');
     play.textContent = 'Play';
     play.title = 'Play on connected device';
-    play.onclick = () => run(()=>{
+    const startPlayback = () => run(()=>{
       $('#embed').replaceChildren();
-      return command('play',kind==='playlist'?{context_uri:uri}:{uris:[uri]}).then(() => view('player'));
+      const body = playlist ? {context_uri:playlist.uri,offset:{position}}
+        : kind === 'playlist' ? {context_uri:uri} : {uris:[uri]};
+      return command('play',body).then(() => view('player'));
     });
+    play.onclick = startPlayback;
+    if (playlist) name.onclick = startPlayback;
     const embed = document.createElement('button');
     embed.textContent = 'In tab';
     embed.onclick = () => {
@@ -287,7 +300,37 @@ export function openMusic(body, back, startView) {
     el.append(embed);
     $('#results').append(el);
   }
-  async function load(path, more=false) {
+  let previousList;
+  click('#back-lists', () => {
+    if (!previousList) return load('me/playlists');
+    ++sequence;
+    const results = $('#results');
+    results.replaceChildren(...previousList.nodes);
+    results.scrollTop = previousList.scroll;
+    page = previousList.page;
+    $('#more').hidden = previousList.hidden;
+    $('#more').onclick = previousList.more;
+    previousList = null;
+    showCollection(null);
+  });
+  function showCollection(playlist) {
+    $('.sp-collection').hidden = !playlist;
+    $('#search').hidden = $('#browse nav').hidden = !!playlist;
+    $('#embed').replaceChildren();
+    if (playlist) {
+      const link = $('.sp-collection a');
+      link.textContent = playlist.name + ' ↗';
+      link.title = 'Open in Spotify';
+      link.href = 'https://open.spotify.com/playlist/' + playlist.uri.split(':')[2];
+    }
+  }
+  async function load(path, more=false, playlist=null) {
+    if (!more) {
+      const results = $('#results');
+      previousList = playlist ? {nodes:[...results.children],scroll:results.scrollTop,page,
+        hidden:$('#more').hidden,more:$('#more').onclick} : null;
+      showCollection(playlist);
+    }
     const n = ++sequence;
     $('#more').hidden = true;
     if (!more) { page = 0; $('#results').replaceChildren(); }
@@ -297,16 +340,39 @@ export function openMusic(body, back, startView) {
     const results = $('#results');
     if (!more) results.textContent = 'Loading…';
     let data;
-    try { data = await api(isQueue ? path : path+(path.includes('?')?'&':'?')+'limit=10&offset='+page); }
-    catch (e) { if (n !== sequence) return; results.textContent = 'Could not load this list.'; throw e; }
+    const query = (path.includes('?')?'&':'?')+'limit=10&offset='+page;
+    try {
+      try { data = await api(isQueue ? path : path+query); }
+      catch (error) {
+        // Older Spotify apps use the tracks endpoint and wrap each song in track.
+        if (!playlist || error.status !== 404 || !path.endsWith('/items')) throw error;
+        path = path.replace(/items$/, 'tracks');
+        data = await api(path+query);
+      }
+    } catch (e) {
+      if (n !== sequence) return;
+      if (more) $('#more').hidden = false;
+      if (playlist && [403,404].includes(e.status)) {
+        if (!more) results.textContent = 'Spotify did not share these tracks. Open the playlist above to choose a song in Spotify.';
+        return;
+      }
+      if (!more) results.textContent = 'Could not load this list.';
+      throw e;
+    }
     if (n !== sequence) return;
     if (!more) { results.replaceChildren(); results.scrollTop = 0; }
     const list = isQueue ? {items:data?.queue || []} : data?.tracks || data || {};
-    for (const entry of list.items || []) if (entry) row(entry.track || entry);
+    const entries = list.items || [];
+    entries.forEach((entry,i) => {
+      const track = entry?.item ?? entry?.track ?? entry;
+      if (!track || (playlist && (track.is_local || entry.is_local || track.is_playable === false))) return;
+      // Keep Spotify's absolute index even when songs are unavailable or repeated.
+      row(track, playlist, (list.offset ?? page) + i);
+    });
     if (!$('#results').childElementCount) $('#results').textContent = 'No results';
-    page += 10;
+    page = (list.offset ?? page) + entries.length;
     $('#more').hidden = !list.next || path.endsWith('recently-played');
-    click('#more',()=>load(path,true));
+    click('#more',()=>load(path,true,playlist));
   }
   submit('#search',q=>load('search?type=track&q='+encodeURIComponent(q)));
   click('#queue',()=>load('me/player/queue'));

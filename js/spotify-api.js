@@ -53,6 +53,7 @@ export async function api(path, method='GET', body, retry=true) {
   });
   if (res.status === 401 && retry) return api(path,method,body,false);
   if (res.status === 429) throw Error('Spotify rate limit. Retry in '+(res.headers.get('Retry-After') || 30)+' seconds.');
+  if (path.startsWith('playlists/') && [403,404].includes(res.status)) throw Object.assign(Error('Playlist unavailable'), {status:res.status});
   if (res.status === 404) throw Error('Open Spotify on a device and refresh devices.');
   if (!res.ok) throw Error((await res.json().catch(()=>null))?.error?.message || 'Spotify request failed ('+res.status+').');
   return res.status === 204 || method !== 'GET' ? null : res.json();

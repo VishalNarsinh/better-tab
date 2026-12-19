@@ -21,6 +21,16 @@ if(u.hostname!=='api.spotify.com')return r.abort();
 calls.push([u.pathname,u.search,r.request().postData()]);
 if(r.request().method()!=='GET')return r.fulfill({status:204});
 const track={uri:'spotify:track:abc123',name:'Lakeside',artists:[{name:'River'}],duration_ms:200000};
+if (u.pathname.endsWith('/me/playlists')) return r.fulfill({json:{items:[
+  {name:'Road trip',uri:'spotify:playlist:road'},
+  {name:'Private mix',uri:'spotify:playlist:denied'}
+]}});
+if (u.pathname.endsWith('/denied/items')) return r.fulfill({status:403});
+if (u.pathname.endsWith('/road/items')) {
+  const offset = Number(u.searchParams.get('offset'));
+  return r.fulfill({json:offset ? {offset,items:[{item:track}]} :
+    {offset,items:[{item:track},{item:null},{item:{...track,is_playable:false}},{item:{...track,name:'Summer'}}],next:'more'}});
+}
 const json=u.pathname.endsWith('/queue')?{queue:[track]}:u.pathname.endsWith('/devices')?{devices:[{id:'phone',name:'Mobile',is_active:true},{id:'desk',name:'PC'}]}:u.pathname.endsWith('/player')?{item:track,device:{id:'phone',volume_percent:60},progress_ms:15000,is_playing:true}:u.pathname.endsWith('/search')?{tracks:{items:[track]}}:{items:[{track}]};
 return r.fulfill({json});
 });
@@ -75,7 +85,21 @@ await p.click('#results button:text("Play")');
 await p.click('[data-view=browse]');
 await p.click('#results button:text("In tab")');
 await p.waitForSelector('#embed iframe');
-for(const id of ['liked','playlists','recent'])await p.click('.sp-panel #'+id);
+await p.click('#liked');
+await p.click('#playlists');
+await p.click('.sp-name:has-text("Road trip")');
+await p.waitForSelector('.sp-name:has-text("4. Summer")');
+await p.click('#more');
+await p.click('.sp-name:has-text("5. Lakeside")');
+await p.waitForSelector('#player:visible');
+assert.ok(calls.some(([path,,body]) => path.endsWith('/play') && body &&
+  JSON.parse(body).context_uri === 'spotify:playlist:road' && JSON.parse(body).offset.position === 4));
+await p.click('[data-view=browse]');
+await p.click('#back-lists');
+await p.click('.sp-name:has-text("Private mix")');
+await p.waitForSelector('#results:text("Spotify did not share")');
+await p.click('#back-lists');
+await p.click('#recent');
 await p.click('[data-view=player]');
 for(const id of ['play','previous','next','shuffle','repeat'])await p.click('.sp-panel #'+id);
 for(const id of ['seek','volume'])await p.locator('.sp-panel #'+id).evaluate(e=>{e.value=42;e.dispatchEvent(new Event('change'))});
