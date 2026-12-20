@@ -25,7 +25,7 @@ No site access is granted at install. The manifest allows optional HTTPS request
 
 ### Spotify on the new tab
 
-Choose **+ → Widgets → Spotify**. Drag the header to move the widget. Drag any edge or corner to resize it from two to four columns and up to six rows at four columns wide. Press Escape to cancel. In grid mode, grow toward empty cells. Right-click the widget and choose **Appearance** to change the size (rows × columns). **6×4** is six rows tall and four columns wide. **2×4** is the wide player. Use the same menu to change the theme (Glass, Spotify, Dark or Clear). Choose **Settings** to position or hide the artwork, choose the opening Premium view and toggle the artist, progress bar, shuffle and repeat controls. Each widget saves its own preferences.
+Choose **+ → Widgets → Spotify**. Drag the header to move the widget. Drag any edge or corner to resize it from two to four columns and up to six rows at four columns wide. Press Escape to cancel. In grid mode, grow toward empty cells. Right-click the widget and choose **Appearance** to change the size (rows × columns). **6×4** keeps the 4×4 width and fills the available height on either side, leaving room for any dock controls directly underneath. **2×4** is the wide player. Use the same menu to change the theme (Glass, Spotify, Dark or Clear). Choose **Settings** to position or hide the artwork, choose the opening Premium view and toggle the artist, progress bar, shuffle and repeat controls. Each widget saves its own preferences.
 
 The widget supports two independent connections.
 

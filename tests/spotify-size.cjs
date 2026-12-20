@@ -36,17 +36,23 @@ async function checkTall() {
   const result = await widget.evaluate(w => {
     const panel = w.querySelector('.sp-panel');
     return {
-      ratio: w.offsetHeight / w.offsetWidth,
+      rect: w.getBoundingClientRect().toJSON(),
       size: w.classList.contains('size-4x6'),
       bottom: w.getBoundingClientRect().bottom,
-      limit: document.querySelector('#dockStack').getBoundingClientRect().top - 14,
+      limit: Math.min(innerHeight, ...Array.from(document.querySelectorAll('#dockStack > *'))
+        .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height &&
+          r.left < w.getBoundingClientRect().right + 14 && r.right > w.getBoundingClientRect().left - 14).map(r => r.top)) - 14,
       lyrics: w.querySelector('.sp-lyrics').offsetHeight,
       overflow: panel.scrollHeight - panel.clientHeight,
     };
   });
-  assert.ok(result.ratio > 1.45 && result.ratio < 1.6 && result.size && result.bottom <= result.limit + 1 && result.lyrics > 0 && result.overflow <= 1, JSON.stringify(result));
+  assert.ok(result.size && Math.abs(result.bottom - result.limit) <= 1 && result.lyrics > 0 && result.overflow <= 1, JSON.stringify(result));
 }
+await resize('4×4');
+const square = await widget.boundingBox();
 await resize('6×4');
+const tall = await widget.boundingBox();
+assert.ok(Math.abs(square.width - tall.width) < 1 && Math.abs(square.x - tall.x) < 1 && tall.height > square.height, JSON.stringify({square,tall}));
 await checkTall();
 await resize('2×4');
 const edge = await widget.locator('.sp-edge.s').boundingBox();
@@ -58,10 +64,25 @@ await p.waitForTimeout(800);
 await checkTall();
 await p.reload();
 await widget.locator('.sp-panel').waitFor();
-for(const [width,height] of [[1440,900],[1366,768],[1280,720],[1366,650],[1536,620]]){
+for(const [width,height] of [[1920,900],[1440,900],[1366,768],[1280,720],[1366,650],[1536,620]]){
   await p.setViewportSize({width,height});
   await p.waitForTimeout(500);
   await checkTall();
+}
+await p.setViewportSize({width:1920,height:900});
+await p.waitForTimeout(600);
+for (const side of ['right','left']) {
+  const before = await widget.boundingBox();
+  await p.mouse.move(before.x + 32, before.y + 26);
+  await p.mouse.down();
+  await p.mouse.move(side === 'right' ? 1880 : 32, before.y + 26, {steps:15});
+  await p.mouse.up();
+  await p.waitForTimeout(600);
+  await checkTall();
+  const box = await widget.boundingBox();
+  console.log(side, box);
+  assert.ok((side === 'right' ? 1920 - box.x - box.width : box.x) < 70);
+  assert.ok(Math.abs(box.y + box.height - 886) < 1);
 }
 assert.deepEqual(errors,[]);
 console.log('Spotify 6×4 menu, drag, reload and viewport checks passed.');

@@ -2979,9 +2979,6 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .widget.type-spotify:is(.size-2x4,.size-3x4,.size-4x4) { height:var(--spotify-h4); }
 .widget.type-spotify.size-4x5 { height:var(--spotify-h5); }
 .widget.type-spotify.size-4x6 { height:var(--spotify-h6); }
-.widget-layer:not(.grid-mode) .widget.type-spotify.size-4x6:not(.sp-sizing) {
-  width:min(calc(4 * var(--wu) + 3 * var(--wg)),calc(var(--spotify-h6) * .66));
-}
 
 /* Spotify Connect. The player adapts to its card, independent of window size. */
 .sp-panel {

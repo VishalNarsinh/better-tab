@@ -1115,17 +1115,14 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   }
   function grid() {
     const b = bounds();
-    const { viewW, ratioX, ratioY: measuredY, fitAcross, fullUnit, rows } = measure(b);
-    // Preserve square grid cells in portrait mode, including the inter-cell gaps.
-    const portrait = gridOn() && getList().some(w => w.type === 'spotify' && w.size === '4x6');
-    const ratioY = portrait ? ratioX : measuredY;
+    const { viewW, ratioX, ratioY, fitAcross, fullUnit, rows } = measure(b);
     // Never smaller than the widgets already placed (e.g. after moving to a smaller screen),
     // so nothing is pushed on top of anything else; the extra just scrolls.
     let needX = 0, needY = 0;
     if (gridOn()) for (const x of getList()) {
       if (x.gx == null) continue;
       const [cw, ch] = cellsOf(x);
-      needX = Math.max(needX, x.gx + cw); needY = Math.max(needY, x.gy + ch);
+      needX = Math.max(needX, x.gx + cw); needY = Math.max(needY, x.gy + (x.type === "spotify" ? Math.min(ch, 4) : ch));
     }
     const down = Math.max(2, rows, needY);
     // Widgets placed on a wider grid (another screen, or before laptops got 14 columns) move in
@@ -1136,7 +1133,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     // Only once a 2×2 would drop below ~140px does it stop shrinking and get cut off instead.
     const fitW = viewW / (across + (across - 1) * ratioX);
     const fitH = (b.bottom - b.top) / (down + (down - 1) * ratioY);
-    const MIN = portrait ? 0 : 140 / (2 + ratioX);
+    const MIN = 140 / (2 + ratioX);
     const unit = Math.max(Math.min(fullUnit, fitW, fitH), Math.min(fullUnit, MIN));
     const gap = unit * ratioX, gapY = unit * ratioY; // between columns, between rows
     layer.style.setProperty('--wu', unit + 'px');
@@ -1156,7 +1153,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const step = Math.min(42, available / 9);
     const spotifyHeights = {};
     for (let n = 2; n <= 6; n++) {
-      const h = Math.min(n * pitchY - gapY, available - (6 - n) * step);
+      const h = n === 6 ? available : Math.min(n * pitchY - gapY, available - (6 - n) * step);
       spotifyHeights[n] = h;
       layer.style.setProperty('--spotify-h' + n, h + 'px');
     }
@@ -1184,7 +1181,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       const r = el.getBoundingClientRect();
       const fadeL = view.maxX > 0 && scrollX > 0 && r.left < FADE;
       const fadeR = view.maxX > 0 && scrollX < view.maxX && r.right > innerWidth - FADE;
-      const fadeB = r.bottom > view.bottom + 1;
+      const fadeB = !el.matches(".type-spotify.size-4x6") && r.bottom > view.bottom + 1;
       if (!fadeL && !fadeR && !fadeB) { el.style.maskImage = el.style.webkitMaskImage = ''; continue; }
       // The mask reaches PAD px past the widget on every side, so its shadow isn't cut away.
       const PAD = 70, ox = r.left - PAD, oy = r.top - PAD;
@@ -1262,19 +1259,27 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     for (const x of list) {
       if (x === except || x.gx == null) continue;
       const [cw, ch] = cellsOf(x);
+      // A six-row player reserves its columns even on grids taller than six rows.
+      for (let i = 0; i < cw; i++) {
+        set.add('occupied:' + (x.gx + i));
+        if (ch === 6) set.add('full:' + (x.gx + i));
+      }
       for (let i = 0; i < cw; i++) for (let j = 0; j < ch; j++) set.add(`${x.gx + i},${x.gy + j}`);
     }
     return set;
   }
   function fitsAt(g, taken, x, y, cw, ch) {
-    if (x < 0 || y < 0 || x + cw > g.across || y + ch > g.down) return false;
+    if (x < 0 || y < 0 || x + cw > g.across || y + ch > (ch === 6 ? 6 : g.down)) return false;
+    for (let i = 0; i < cw; i++) {
+      if (taken.has((ch === 6 ? 'occupied:' : 'full:') + (x + i))) return false;
+    }
     for (let i = 0; i < cw; i++) for (let j = 0; j < ch; j++) if (taken.has(`${x + i},${y + j}`)) return false;
     return true;
   }
   // The free spot closest to (x, y), or null when the widget fits nowhere.
   function nearestSpot(g, taken, x, y, cw, ch) {
     let best = null, bestD = Infinity;
-    for (let gy = 0; gy + ch <= g.down; gy++) {
+    for (let gy = 0; gy + ch <= (ch === 6 ? 6 : g.down); gy++) {
       for (let gx = 0; gx + cw <= g.across; gx++) {
         const d = (gx - x) ** 2 + (gy - y) ** 2;
         if (d < bestD && fitsAt(g, taken, gx, gy, cw, ch)) { best = { x: gx, y: gy }; bestD = d; }
@@ -1802,6 +1807,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       el.classList.add('free');
       free.append(el);
       const px = cellPx(g, p);
+      if (ch === 6) fillSide(el, px.x, cw * g.pitch - g.gap, g.top);
       el.style.left = px.x + 'px';
       el.style.top = px.y + 'px';
     }
@@ -1809,10 +1815,23 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     if (changed) save();
   }
 
+  // Only controls directly beneath the player limit its height.
+  function fillSide(el, x, width, top) {
+    let bottom = gridOn() && view.maxX ? view.bottom : innerHeight - 14;
+    for (const control of document.querySelectorAll('#dockStack > *')) {
+      const r = control.getBoundingClientRect();
+      if (r.width && r.height && x < r.right + 14 && x + width > r.left - 14) {
+        bottom = Math.min(bottom, r.top - 14);
+      }
+    }
+    el.style.setProperty('--spotify-h6', Math.max(1, bottom - top) + 'px');
+  }
+
   // Free widgets are stored as fractions of the window so they keep their spot on resize.
   function place(el, w) {
     const r = el.getBoundingClientRect();
     const p = clampTo(w.x * innerWidth, w.y * innerHeight, r.width, r.height);
+    if (w.size === '4x6') fillSide(el, p.x, r.width, p.y);
     el.style.left = p.x + 'px';
     el.style.top = p.y + 'px';
   }
@@ -1866,6 +1885,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         const span = (n,max=4) => Math.max(2, Math.min(max, Math.round(n)));
         const pid = e.pointerId;
         let pending, frame, latest;
+        if (rows === 6) g.spotifyHeights[6] = el.offsetHeight;
         const width = cols * g.pitch - g.gap, height = g.spotifyHeights[rows];
         const limit = (n, pitch, gap, max=4) => Math.max(2 * pitch - gap, Math.min(max * pitch - gap, n));
         edge.setPointerCapture(pid);
@@ -2096,6 +2116,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       if (!snapping) {
         // Free mode: it stays exactly where you let go.
         w.dock = 'free';
+        if (ch === 6) fillSide(el, from.left, from.width, g.top);
         w.x = from.left / innerWidth;
         w.y = from.top / innerHeight;
         w.gx = Math.max(0, Math.round((from.left - g.left) / g.pitch));
