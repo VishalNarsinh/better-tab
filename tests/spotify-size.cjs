@@ -54,11 +54,25 @@ await resize('6×4');
 const tall = await widget.boundingBox();
 assert.ok(Math.abs(square.width - tall.width) < 1 && Math.abs(square.x - tall.x) < 1 && tall.height > square.height, JSON.stringify({square,tall}));
 await checkTall();
+await resize('4×4');
+const grip = await widget.locator('.sp-edge.s').boundingBox();
+const step = (tall.height - square.height) / 2;
+await p.mouse.move(grip.x + 60, grip.y + 3);
+await p.mouse.down();
+for (const row of [1, 2, 1, 2]) {
+  await p.mouse.move(grip.x + 60, grip.y + 3 + row * step, {steps: 5});
+  await p.waitForTimeout(260);
+  const preview = await widget.boundingBox();
+  assert.ok(Math.abs(preview.height - square.height - step * row) < 2, JSON.stringify({preview,square,step,row}));
+}
+await p.mouse.up();
+await p.waitForTimeout(300);
+await checkTall();
 await resize('2×4');
 const edge = await widget.locator('.sp-edge.s').boundingBox();
 await p.mouse.move(edge.x + 60, edge.y + 3);
 await p.mouse.down();
-await p.mouse.move(edge.x + 60, 450, {steps:12});
+await p.mouse.move(edge.x + 60, 635, {steps:12});
 await p.mouse.up();
 await p.waitForTimeout(800);
 await checkTall();

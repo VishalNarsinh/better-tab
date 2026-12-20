@@ -1319,6 +1319,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   // Size changes from the gear menu. False when the bigger size has no room.
   function resizeGrid(g, w, rows) {
     if (w.type !== 'spotify' || rows < 4) return g;
+    if (rows >= 5) return {...g, down: rows};
     const maxStart = Math.floor((g.available - g.spotifyHeights[rows] + .01) / g.pitchY);
     return {...g, down: rows + Math.min(maxStart, Math.max(0, g.down - rows))};
   }
@@ -1609,7 +1610,16 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   function menuRow(w, it) {
     let hintEl = null;
     const commit = (v) => {
-      it.set(v); save(); refresh(w);
+      const player = w.type === 'spotify' && it.label === 'Size' && mounted.get(w.id);
+      const oldSize = w.size;
+      const from = player && playerFrame(player);
+      it.set(v); save();
+      if (player) {
+        player.classList.replace('size-' + oldSize, 'size-' + w.size);
+        render();
+        placeMenu(w);
+        glide(player, from, 280);
+      } else refresh(w);
       if (it.redraw) return drawMenu(w);
       if (hintEl && typeof it.hint === 'function') { hintEl.textContent = it.hint(); hintEl.hidden = !hintEl.textContent; }
     };
@@ -1807,7 +1817,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       el.classList.add('free');
       free.append(el);
       const px = cellPx(g, p);
-      if (ch === 6) fillSide(el, px.x, cw * g.pitch - g.gap, g.top);
+      if (ch >= 5) fillSide(el, px.x, cw * g.pitch - g.gap, g.top);
       el.style.left = px.x + 'px';
       el.style.top = px.y + 'px';
     }
@@ -1816,7 +1826,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   }
 
   // Only controls directly beneath the player limit its height.
-  function fillSide(el, x, width, top) {
+  function sideHeight(x, width, top) {
     let bottom = gridOn() && view.maxX ? view.bottom : innerHeight - 14;
     for (const control of document.querySelectorAll('#dockStack > *')) {
       const r = control.getBoundingClientRect();
@@ -1824,14 +1834,34 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         bottom = Math.min(bottom, r.top - 14);
       }
     }
-    el.style.setProperty('--spotify-h6', Math.max(1, bottom - top) + 'px');
+    return Math.max(1, bottom - top);
+  }
+
+  function fillSide(el, x, width, top) {
+    el.style.setProperty('--spotify-h6', sideHeight(x, width, top) + 'px');
+  }
+
+  function playerFrame(el) {
+    const {width, height, left, top} = getComputedStyle(el);
+    el.getAnimations().find(a => a.id === 'spotify-snap')?.cancel();
+    return {width, height, left, top};
+  }
+
+  function glide(el, from, duration = 155) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.animate([from, {}], {
+      duration, easing: 'cubic-bezier(.25,.65,.3,1)', id: 'spotify-snap',
+    });
   }
 
   // Free widgets are stored as fractions of the window so they keep their spot on resize.
   function place(el, w) {
     const r = el.getBoundingClientRect();
     const p = clampTo(w.x * innerWidth, w.y * innerHeight, r.width, r.height);
-    if (w.size === '4x6') fillSide(el, p.x, r.width, p.y);
+    if (w.type === 'spotify' && cellsOf(w)[1] >= 5) {
+      p.y = bounds().top;
+      fillSide(el, p.x, r.width, p.y);
+    }
     el.style.left = p.x + 'px';
     el.style.top = p.y + 'px';
   }
@@ -1885,8 +1915,14 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
         const span = (n,max=4) => Math.max(2, Math.min(max, Math.round(n)));
         const pid = e.pointerId;
         let pending, frame, latest;
-        if (rows === 6) g.spotifyHeights[6] = el.offsetHeight;
-        const width = cols * g.pitch - g.gap, height = g.spotifyHeights[rows];
+        // Use the same side clearance for preview and release. Split the
+        // extra height evenly between the fifth and sixth rows.
+        const targetWidth = 4 * g.pitch - g.gap;
+        const targetLeft = parseFloat(initial.left) + (west ? cols - 4 : 0) * g.pitch;
+        const stops = {...g.spotifyHeights};
+        stops[6] = sideHeight(targetLeft, targetWidth, g.top);
+        stops[5] = (stops[4] + stops[6]) / 2;
+        const width = cols * g.pitch - g.gap, height = stops[rows];
         const limit = (n, pitch, gap, max=4) => Math.max(2 * pitch - gap, Math.min(max * pitch - gap, n));
         edge.setPointerCapture(pid);
         el.classList.add('sp-sizing');
@@ -1900,7 +1936,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
           const px = limit(width + dx * (latest.clientX - e.clientX), g.pitch, g.gap);
           const cw = span((px + g.gap) / g.pitch);
           const maxRows = cw === 4 ? 6 : 4;
-          const stops = g.spotifyHeights;
+
           const py = Math.max(stops[2], Math.min(stops[maxRows], height + dy * (latest.clientY - e.clientY)));
           let ch = 2;
           while (ch < maxRows && py >= (stops[ch] + stops[ch+1]) / 2) ch++;
@@ -1917,17 +1953,21 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
             parseFloat(initial.left) + (west ? cols - cw : 0) * g.pitch,
             parseFloat(initial.top) + (north ? height - stops[ch] : 0),
             cw * g.pitch - g.gap, stops[ch]);
+          if (snap && dy && pending?.size === size) return;
+          const from = snap && dy && playerFrame(el);
           Object.assign(el.style, {
-            width: px + 'px', height: py + 'px',
-            left: (parseFloat(initial.left) + (west ? width - px : 0)) + 'px',
-            top: Math.max(g.top, Math.min(view.bottom - py, parseFloat(initial.top) + (north ? height - py : 0))) + 'px',
+            width: (from ? cw * g.pitch - g.gap : px) + 'px',
+            height: (from ? stops[ch] : py) + 'px',
+            left: (from ? pos.x : parseFloat(initial.left) + (west ? width - px : 0)) + 'px',
+            top: (from ? pos.y : Math.max(g.top, Math.min(view.bottom - py, parseFloat(initial.top) + (north ? height - py : 0)))) + 'px',
           });
+          if (from) glide(el, from);
           pending = { size, gx, gy, x:pos.x / innerWidth, y:pos.y / innerHeight };
         }
         function finish(commit) {
           cancelAnimationFrame(frame);
           if (commit && latest) paint();
-          const {width, height, left, top} = el.style;
+          const from = playerFrame(el);
           el.style.width = el.style.height = '';
           edge.removeEventListener('pointermove', move);
           edge.removeEventListener('pointerup', up);
@@ -1943,16 +1983,12 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
             el.style.left = w.x * innerWidth + 'px';
             el.style.top = w.y * innerHeight + 'px';
             save();
-            if (snap && (rows > 4 || cellsOf(w)[1] > 4)) render();
+            if (rows > 4 || cellsOf(w)[1] > 4) render();
             else cutEdges();
           } else {
             Object.assign(el.style, initial);
           }
-          if (width && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            el.animate([{width, height, left, top}, {}], {
-              duration: 155, easing: 'cubic-bezier(.22,.8,.28,1)', id: 'spotify-snap',
-            });
-          }
+          glide(el, from);
         }
         const cancel = () => finish(false);
         const up = ev => { if (ev.pointerId === pid) { move(ev); finish(true); } };
@@ -2116,7 +2152,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       if (!snapping) {
         // Free mode: it stays exactly where you let go.
         w.dock = 'free';
-        if (ch === 6) fillSide(el, from.left, from.width, g.top);
+        if (ch >= 5) fillSide(el, from.left, from.width, g.top);
         w.x = from.left / innerWidth;
         w.y = from.top / innerHeight;
         w.gx = Math.max(0, Math.round((from.left - g.left) / g.pitch));
