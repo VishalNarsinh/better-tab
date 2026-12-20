@@ -68,3 +68,9 @@ The Web Player permission covers open.spotify.com. Library separately requests a
 ## License
 
 Copyright (c) 2026 Rahul Codes. See [MIT License](LICENSE).
+
+### Planning widgets
+
+Choose **+ → Widgets → Habit Tracker**. Name a habit and click any of the last seven days to mark or undo a check-in. The streak counts consecutive days through today or yesterday. Add another card for each habit.
+
+Choose **+ → Widgets → Countdown**. Enter an event and date, then select **Save**. The card shows days remaining, Today, or days elapsed. Select **Edit** to change the event. Both widgets use local calendar dates and save with your layout. They require no account or extra permissions.

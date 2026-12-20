@@ -1,3 +1,4 @@
+import { habit, countdown } from "./planning.js";
 import { spotify } from './spotify.js';
 import { requestSite } from './access.js';
 // Floating widgets: drag anywhere, snap and stack along the left and right edges.
@@ -92,6 +93,7 @@ const HERE_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const MAX_CITIES = 4;
 
 export const WIDGET_TYPES = {
+  habit, countdown,
   spotify,
   /* ---------- to-do ---------- */
   todo: {

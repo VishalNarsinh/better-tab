@@ -3165,3 +3165,30 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
   .sp-panel .ly-lines button { transition:color .32s,filter .32s; }
   .sp-panel.reading .ly-lines:not(:hover) button:not(.current,:focus-visible) { filter:blur(.55px); }
 }
+
+/* Personal planning */
+.widget.type-habit.theme-own { background:linear-gradient(135deg,#163a35,#0c2024); }
+.widget.type-countdown.theme-own { background:linear-gradient(135deg,#483769,#201c37); }
+.widget:is(.type-habit,.type-countdown) .w-body { justify-content:safe center; gap:8px; container-type:size; }
+.widget .plan-name { background:none; border:none; font:650 clamp(15px,6cqw,24px)/1.2 Inter,sans-serif; color:inherit; width:100%; padding:0; }
+.plan-name::placeholder { color:currentColor; opacity:.65; }
+.habit-days { display:grid; grid-template-columns:repeat(7,1fr); }
+.habit-days button { background:none; border:none; color:inherit; font-size:clamp(9px,3.5cqw,12px); padding:0; cursor:pointer; }
+.habit-days span { display:grid; place-items:center; background:#ffffff14; margin:4px auto 0; width:min(11cqw,36cqh,48px); aspect-ratio:1; border-radius:50%; font-size:13px; font-weight:600; }
+.habit-days button:last-child span { outline:1px solid #8bf2c8; }
+.habit-days button[aria-pressed=true] span { background:#8bf2c8; color:#123b31; }
+@media (prefers-reduced-motion:no-preference) {
+  .habit-days span { transition:background .2s,transform .2s; }
+  .habit-days button:hover span { transform:translateY(-2px); }
+}
+.count-form,.count-summary { display:flex; gap:8px; align-items:center; }
+.count-form { flex-wrap:wrap; }
+.count-form input[type=date],.type-countdown .w-body button { font:inherit; font-size:12px; background:#ffffff19; border:none; border-radius:12px; color:inherit; padding:6px 9px; cursor:pointer; color-scheme:dark; }
+.count-form input[type=date] { flex:1; min-width:115px; }
+.type-countdown .w-body button:hover { background:#ffffff32; }
+.count-summary strong { font-size:clamp(24px,13cqw,64px); letter-spacing:-.06em; }
+.count-summary div { min-width:0; flex:1; }
+.count-summary b,.count-summary small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.count-summary small { margin-top:5px; opacity:.75; }
+.count-summary section { text-align:center; line-height:1; padding-right:5px; }
+.count-summary section small { font-size:11px; font-weight:600; }
