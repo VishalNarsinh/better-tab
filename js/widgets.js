@@ -49,12 +49,13 @@ const FULL_TEXT = 'Widget space is full. Remove a widget to add another';
 const cellCount = (w) => { const [a, d] = CELLS[w.size] || CELLS['4x2']; return a * d; };
 const usedCells = (list, except) => list.reduce((n, x) => n + (x === except ? 0 : cellCount(x)), 0);
 // The sizes a widget type offers (optional `sizes` on its entry), in WIDGET_SIZES order.
-const sizesOf = (type) => (type === 'spotify' ? [...WIDGET_SIZES,['4x5','4×5'],['4x6','4×6']] : WIDGET_SIZES).filter(([id]) => (WIDGET_TYPES[type]?.sizes ? WIDGET_TYPES[type].sizes.includes(id) : id !== '2x4'));
+const resizable = type => type === 'spotify' || type === 'todo';
+const sizesOf = (type) => (resizable(type) ? [...WIDGET_SIZES,['4x5','4×5'],['4x6','4×6']] : WIDGET_SIZES).filter(([id]) => (WIDGET_TYPES[type]?.sizes ? WIDGET_TYPES[type].sizes.includes(id) : id !== '2x4'));
 function applySize(w) {
   if (LEGACY_SIZE[w.size]) w.size = LEGACY_SIZE[w.size];
   // Before sizes read columns × rows, "2x4" meant the wide size; those become 4x2 once.
   if (!w.sz) { if (w.size === '2x4') w.size = '4x2'; w.sz = 2; }
-  if (!(w.type === 'spotify' && Object.hasOwn(intermediate, w.size)) && !sizesOf(w.type).some(([id]) => id === w.size)) w.size = WIDGET_TYPES[w.type]?.size || sizesOf(w.type)[0][0];
+  if (!(resizable(w.type) && Object.hasOwn(intermediate, w.size)) && !sizesOf(w.type).some(([id]) => id === w.size)) w.size = WIDGET_TYPES[w.type]?.size || sizesOf(w.type)[0][0];
   delete w.shape; // every widget is the soft shape now
   delete w.hideButtons; // settings live in the right-click menu
   return w.size;
@@ -103,7 +104,7 @@ export const WIDGET_TYPES = {
     description: 'Plan tasks, reminders, subtasks and focus sessions.',
     icon: ICONS.todo,
     size: '4x2',
-    sizes: ['2x2', '2x4', '4x2', '4x4'],
+    sizes: ['2x2', '2x4', '4x2', '4x4', '4x5', '4x6'],
     theme: {}, // its own look ("Default"): white
     create: () => ({ items: [], title: 'To-do' }),
     mount(body, w, api) {
@@ -1175,7 +1176,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     if (gridOn()) for (const x of getList()) {
       if (x.gx == null) continue;
       const [cw, ch] = cellsOf(x);
-      needX = Math.max(needX, x.gx + cw); needY = Math.max(needY, x.gy + (x.type === "spotify" ? Math.min(ch, 4) : ch));
+      needX = Math.max(needX, x.gx + cw); needY = Math.max(needY, x.gy + (resizable(x.type) ? Math.min(ch, 4) : ch));
     }
     const down = Math.max(2, rows, needY);
     // Widgets placed on a wider grid (another screen, or before laptops got 14 columns) move in
@@ -1235,7 +1236,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       const fadeL = view.maxX > 0 && scrollX > 0 && r.left < FADE;
       const fadeR = view.maxX > 0 && scrollX < view.maxX && r.right > innerWidth - FADE;
       // Both tall players already account for the controls directly beneath them.
-      const fadeB = !el.matches(".type-spotify:is(.size-4x5,.size-4x6)") && r.bottom > view.bottom + 1;
+      const fadeB = !el.matches(":is(.type-spotify,.type-todo):is(.size-4x5,.size-4x6)") && r.bottom > view.bottom + 1;
       if (!fadeL && !fadeR && !fadeB) { el.style.maskImage = el.style.webkitMaskImage = ''; continue; }
       // The mask reaches PAD px past the widget on every side, so its shadow isn't cut away.
       const PAD = 70, ox = r.left - PAD, oy = r.top - PAD;
@@ -1372,7 +1373,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
 
   // Size changes from the gear menu. False when the bigger size has no room.
   function resizeGrid(g, w, rows) {
-    if (w.type !== 'spotify' || rows < 4) return g;
+    if (!resizable(w.type) || rows < 4) return g;
     if (rows >= 5) return {...g, down: rows};
     const maxStart = Math.floor((g.available - g.spotifyHeights[rows] + .01) / g.pitchY);
     return {...g, down: rows + Math.min(maxStart, Math.max(0, g.down - rows))};
@@ -1424,7 +1425,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       connect: () => openConnect(w),
       // 'Settings' from inside a widget (e.g. an empty world clock's 'Choose cities')
     });
-    if (w.type === 'spotify') enableSpotifyResize(el, w);
+    if (resizable(w.type)) enableWidgetResize(el, w);
     enableDrag(el, w);
     return el;
   }
@@ -1547,9 +1548,9 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     menu.setAttribute('aria-label', 'Appearance');
     const rows = [
       ...(sizes.length > 1 ? [{
-        label: 'Size', choice: w.type === 'spotify'
+        label: 'Size', choice: resizable(w.type)
           ? sizes.map(([id]) => [id, id.split('x').reverse().join('×')]) : sizes,
-        hint: w.type === 'spotify' ? 'Rows × columns · 6×4 is tall, 2×4 is wide' : undefined,
+        hint: resizable(w.type) ? 'Rows × columns · 6×4 is tall, 2×4 is wide' : undefined,
         redraw: true, get: () => w.size,
         ...(type.dynamicSize ? { hint: 'Grows by itself when it fills up' } : {}),
         set: (v) => {
@@ -1676,7 +1677,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   function menuRow(w, it) {
     let hintEl = null;
     const commit = (v) => {
-      const player = w.type === 'spotify' && it.label === 'Size' && mounted.get(w.id);
+      const player = resizable(w.type) && it.label === 'Size' && mounted.get(w.id);
       const oldSize = w.size;
       const from = player && playerFrame(player);
       it.set(v); save();
@@ -1924,7 +1925,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   function place(el, w) {
     const r = el.getBoundingClientRect();
     const p = clampTo(w.x * innerWidth, w.y * innerHeight, r.width, r.height);
-    if (w.type === 'spotify' && cellsOf(w)[1] >= 5) {
+    if (resizable(w.type) && cellsOf(w)[1] >= 5) {
       p.y = bounds().top;
       fillSide(el, p.x, r.width, p.y);
     }
@@ -1958,7 +1959,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   const HOLD = 300;    // ms to press and hold anywhere else in the widget to pick it up
   const WOBBLE = 6;    // px the pointer may drift while holding
   // The opposite edge stays fixed. Preview with CSS only so playback survives resizing.
-  function enableSpotifyResize(el, w) {
+  function enableWidgetResize(el, w) {
     for (const side of ['n','s','e','w','ne','nw','se','sw']) {
       const edge = document.createElement('span');
       edge.className = 'sp-edge ' + side;
@@ -2007,7 +2008,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
           let ch = 2;
           while (ch < maxRows && py >= (stops[ch] + stops[ch+1]) / 2) ch++;
           const size = cw + 'x' + ch;
-          const gx = w.gx + (west ? cols - cw : 0);
+          const gx = Math.max(0, Math.min(g.across - cw, w.gx + (west ? cols - cw : 0)));
           const area = resizeGrid(g, w, ch);
           const gy = Math.max(0, Math.min(area.down - ch, w.gy + (north ? rows - ch : 0)));
           if (cw * ch > budget || (snap && !fitsAt(area, taken, gx, gy, cw, ch))) {
@@ -2019,8 +2020,8 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
             parseFloat(initial.left) + (west ? cols - cw : 0) * g.pitch,
             parseFloat(initial.top) + (north ? height - stops[ch] : 0),
             cw * g.pitch - g.gap, stops[ch]);
-          if (snap && dy && pending?.size === size) return;
-          const from = snap && dy && playerFrame(el);
+          if (snap && (dy || w.type === 'todo') && pending?.size === size) return;
+          const from = snap && (dy || w.type === 'todo') && playerFrame(el);
           Object.assign(el.style, {
             width: (from ? cw * g.pitch - g.gap : px) + 'px',
             height: (from ? stops[ch] : py) + 'px',
@@ -2180,7 +2181,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     let target = snapping && w.gx != null && fitsAt(g, taken, w.gx, w.gy, cw, ch) ? { x: w.gx, y: w.gy } : null;
     if (snapping) {
       slot.style.width = (cw * g.pitch - g.gap) + 'px';
-      slot.style.height = (w.type === 'spotify' ? g.spotifyHeights[ch] : ch * g.pitchY - g.gapY) + 'px';
+      slot.style.height = (resizable(w.type) ? g.spotifyHeights[ch] : ch * g.pitchY - g.gapY) + 'px';
     }
     showZones(true);
 

@@ -2953,12 +2953,12 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
   .type-spotify .mu-main { min-height:90px; }
 }
 /* Invisible resize regions keep the header available for moving the card. */
-.widget.type-spotify:is(.size-3x2,.size-3x3,.size-3x4) { width:calc(3 * var(--wu) + 2 * var(--wg)); }
-.widget.type-spotify:is(.size-2x3,.size-3x3,.size-4x3) { height:calc(3 * var(--wu) + 2 * var(--wgy)); }
-.widget.type-spotify.size-3x2 { height:calc(2 * var(--wu) + var(--wgy)); }
-.widget.type-spotify.size-3x4 { height:calc(4 * var(--wu) + 3 * var(--wgy)); }
-.widget.type-spotify.size-2x3 { width:calc(2 * var(--wu) + var(--wg)); }
-.widget.type-spotify.size-4x3 { width:calc(4 * var(--wu) + 3 * var(--wg)); }
+.widget:is(.type-spotify,.type-todo):is(.size-3x2,.size-3x3,.size-3x4) { width:calc(3 * var(--wu) + 2 * var(--wg)); }
+.widget:is(.type-spotify,.type-todo):is(.size-2x3,.size-3x3,.size-4x3) { height:calc(3 * var(--wu) + 2 * var(--wgy)); }
+.widget:is(.type-spotify,.type-todo).size-3x2 { height:calc(2 * var(--wu) + var(--wgy)); }
+.widget:is(.type-spotify,.type-todo).size-3x4 { height:calc(4 * var(--wu) + 3 * var(--wgy)); }
+.widget:is(.type-spotify,.type-todo).size-2x3 { width:calc(2 * var(--wu) + var(--wg)); }
+.widget:is(.type-spotify,.type-todo).size-4x3 { width:calc(4 * var(--wu) + 3 * var(--wg)); }
 .sp-edge { position:absolute; z-index:4; touch-action:none; user-select:none; width:18px; height:18px; }
 .sp-edge:is(.n,.s) { left:18px; right:18px; width:auto; height:6px; }
 .sp-edge:is(.w,.e) { top:18px; bottom:18px; height:auto; width:6px; }
@@ -2970,15 +2970,15 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .widget.sp-blocked { outline-color:#ffa77c; }
 .widget.sp-sizing iframe { pointer-events:none; }
 /* Tall player sizes use the same units as the rest of the widget grid. */
-.widget.type-spotify:is(.size-4x5,.size-4x6) { width:calc(4 * var(--wu) + 3 * var(--wg)); }
+.widget:is(.type-spotify,.type-todo):is(.size-4x5,.size-4x6) { width:calc(4 * var(--wu) + 3 * var(--wg)); }
 .w-menu .w-wrap .s-seg[aria-label=Size]:has(button:nth-child(6)) { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; border-radius:15px; }
 
 /* Keep the player above the dock when the browser toolbar reduces usable height. */
-.widget.type-spotify:is(.size-2x2,.size-3x2,.size-4x2) { height:var(--spotify-h2); }
-.widget.type-spotify:is(.size-2x3,.size-3x3,.size-4x3) { height:var(--spotify-h3); }
-.widget.type-spotify:is(.size-2x4,.size-3x4,.size-4x4) { height:var(--spotify-h4); }
-.widget.type-spotify.size-4x5 { height:calc((var(--spotify-h4) + var(--spotify-h6)) / 2); }
-.widget.type-spotify.size-4x6 { height:var(--spotify-h6); }
+.widget:is(.type-spotify,.type-todo):is(.size-2x2,.size-3x2,.size-4x2) { height:var(--spotify-h2); }
+.widget:is(.type-spotify,.type-todo):is(.size-2x3,.size-3x3,.size-4x3) { height:var(--spotify-h3); }
+.widget:is(.type-spotify,.type-todo):is(.size-2x4,.size-3x4,.size-4x4) { height:var(--spotify-h4); }
+.widget:is(.type-spotify,.type-todo).size-4x5 { height:calc((var(--spotify-h4) + var(--spotify-h6)) / 2); }
+.widget:is(.type-spotify,.type-todo).size-4x6 { height:var(--spotify-h6); }
 
 /* Spotify Connect. The player adapts to its card, independent of window size. */
 .sp-panel {
@@ -3228,3 +3228,10 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .task-sheet button[value=save] { background:white; color:#16181a; font-weight:650; }
 .task-sheet .step-add { margin-top:8px; }
 .task-sheet [role=alert] { font-size:12px; color:#ffb5ac; }
+
+body:not(.clock-mini) .time { translate:var(--clock-shift,0px) 0; }
+body:not(.clock-mini) .time.moved { z-index:3; }
+body:not(.clock-mini) .time :is(#clock,#dateText) {
+  pointer-events:auto; cursor:grab; touch-action:none; user-select:none;
+}
+body:not(.clock-mini) .time.moving :is(#clock,#dateText) { cursor:grabbing; }

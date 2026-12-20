@@ -82,3 +82,9 @@ Open **+ → Widgets → To-do**. Use **+** to add a task, then **•••** be
 **Today** includes overdue tasks. **Upcoming** contains future tasks. **Completed** shows retained tasks. The Remove setting discards finished tasks after completion. Undo is available briefly after checking or deleting a task. The daily count is per list. Drag tasks to reorder within the existing starred and completed groups.
 
 Daily, weekly and monthly repeats create the next future occurrence on completion. Reminders follow the same interval. BetterTab uses Chrome alarms and requests optional notification access when setting a reminder. Notifications can display task text on the desktop and depend on Chrome running and system notification settings. Dates use local time.
+
+### Moving the clock and resizing To-do
+
+Drag the large clock or date in any direction. Press Escape during a drag to cancel or double-click the clock to restore the wallpaper's original position. Each profile remembers its position for each wallpaper. A moved clock appears in front of the scenery. The small top-bar clock stays in the bar.
+
+Drag a To-do edge or corner to resize it. Drag its header to move it. Right-click → Appearance offers preset sizes in rows × columns, including 5×4 and full-height 6×4. Leave enough free grid cells for the new size.

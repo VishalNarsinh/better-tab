@@ -1458,7 +1458,7 @@ const SETTINGS = [
     items: [
       // Everyday: Position, Size, 24-hour time. Advanced adds Weight, Fade, Colour and the rest.
       {
-        type: 'slider', label: 'Position', hint: 'Saved with this wallpaper, along with the rest of the clock', min: 2, max: 40, step: 0.5, format: pct,
+        type: 'slider', label: 'Position', hint: 'Drag the large clock to move it. Double-click to reset its position.', min: 0, max: 95, step: 0.5, format: pct,
         get: currentClockTop, set: setClockTop, off: () => !!state.settings.clockMini,
       },
       { ...typeSlider('clockScale', 'Size', 50, 150, 1, pct), off: () => !!state.settings.clockMini },
@@ -1712,7 +1712,10 @@ async function resetClock() {
   for (const k of ['clockScale', 'clockWeight', 'clockColor', 'clockCustom', 'clockMini', 'clock24']) st[k] = DEFAULT_SETTINGS[k];
   delete st.showDate;
   st.clockFade = BUILTINS[id]?.clockFade ?? currentWallRec?.clockFade ?? 0;
-  if (p.wallClocks?.[id]) delete p.wallClocks[id].top;
+  if (p.wallClocks?.[id]) {
+    delete p.wallClocks[id].top;
+    delete p.wallClocks[id].left;
+  }
   stashClock();
   setClock24(st.clock24); lastMinute = '';
   applyTypeStyle(); applyClockTop();
@@ -1923,17 +1926,84 @@ function tuneUnsavedWallClock() {
 // window and is cropped to fit, so on a wider or taller screen (a 16:10 laptop vs a 16:9 monitor)
 // the hills land at a different height in the window. Measuring from the picture keeps the clock
 // in the same place in the scene on every screen, and its size follows the picture too.
-function applyClockTop(v = currentClockTop()) {
+const timeGroup = $('.time');
+const clockPosition = () => profile().wallClocks?.[wallKey(profile())];
+function clockGeometry() {
+  const iw = wallBg.naturalWidth, ih = wallBg.naturalHeight;
+  const height = iw && ih ? ih * Math.max(innerWidth / iw, innerHeight / ih) : innerHeight;
+  return {height, offset:(innerHeight - height) * .42};
+}
+function applyClockTop(v = currentClockTop(), left = clockPosition()?.left) {
   const root = document.documentElement.style;
-  const iw = wallBg.naturalWidth, ih = wallBg.naturalHeight, W = innerWidth, H = innerHeight;
-  if (!iw || !ih) { root.setProperty('--clock-top', v + 'vh'); root.removeProperty('--wall-h'); return; }
-  const dh = ih * Math.max(W / iw, H / ih);   // the picture's height on screen (object-fit: cover)
-  const y = (H - dh) * 0.42;                   // how far it's shifted up (object-position: 50% 42%)
-  root.setProperty('--clock-top', (y + (v / 100) * dh) + 'px');
-  root.setProperty('--wall-h', dh + 'px');
+  const {height, offset} = clockGeometry();
+  root.setProperty('--wall-h', height + 'px');
+  timeGroup.classList.toggle('moved', left != null);
+  const padding = parseFloat(getComputedStyle(clockEl).paddingLeft) || 0;
+  const width = Math.max(clockEl.offsetWidth - 2 * padding, $('#date').offsetWidth);
+  const limit = Math.max(0, (innerWidth - width) / 2 - 14);
+  const shift = ((left ?? 50) / 100 - .5) * innerWidth;
+  root.setProperty('--clock-shift', Math.max(-limit, Math.min(limit, shift)) + 'px');
+  const y = offset + height * v / 100;
+  const bottom = Math.max(0, innerHeight - timeGroup.offsetHeight - 12);
+  root.setProperty('--clock-top', Math.max(0, Math.min(bottom, y)) + 'px');
+}
+let movingClock = false;
+for (const handle of [clockEl, $('#dateText')]) {
+  handle.title = 'Drag to move · Double-click to reset position';
+  handle.addEventListener('dblclick', () => {
+    if (state.settings.clockMini) return;
+    const position = clockPosition();
+    if (position) { delete position.left; delete position.top; }
+    applyClockTop();
+    save();
+  });
+  handle.addEventListener('pointerdown', e => {
+    if (state.settings.clockMini || movingClock || !e.isPrimary || e.button !== 0) return;
+    const rect = timeGroup.getBoundingClientRect();
+    const {height,offset} = clockGeometry();
+    const p = profile(), id = wallKey(p);
+    let position;
+    movingClock = true;
+    handle.setPointerCapture(e.pointerId);
+    function move(ev) {
+      if (ev.pointerId !== e.pointerId) return;
+      const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
+      if (!position && Math.hypot(dx,dy) < 4) return;
+      timeGroup.classList.add('moving');
+      const left = 50 + (rect.left + dx) * 100 / innerWidth;
+      const top = (rect.top + dy - offset) * 100 / height;
+      applyClockTop(top,left);
+      const actual = timeGroup.getBoundingClientRect();
+      position = {left:50 + actual.left * 100 / innerWidth, top:(actual.top - offset) * 100 / height};
+    }
+    function escape(ev) { if (ev.key === 'Escape') finish(ev); }
+    function finish(ev) {
+      handle.removeEventListener('pointermove',move);
+      handle.removeEventListener('pointerup',finish);
+      handle.removeEventListener('lostpointercapture',finish);
+      removeEventListener('keydown',escape,true);
+      if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
+      movingClock = false;
+      timeGroup.classList.remove('moving');
+      if (position && ev.type === 'pointerup' && profile() === p && wallKey(p) === id) {
+        p.wallClocks = {...p.wallClocks,[id]:{...clockPosition(),...position}};
+        save();
+      }
+      applyClockTop();
+    }
+    handle.addEventListener('pointermove',move);
+    handle.addEventListener('pointerup',finish);
+    handle.addEventListener('lostpointercapture',finish);
+    addEventListener('keydown',escape,true);
+  });
 }
 addEventListener('resize', () => applyClockTop());
 const wallBg = $('#wallBg'), wallFg = $('#wallFg');
+const clockBounds = new ResizeObserver(() => {
+  if (state?.profiles?.length && !movingClock) applyClockTop();
+});
+clockBounds.observe(clockEl);
+clockBounds.observe(timeGroup);
 let shownWall = null;
 let wallUrls = [];
 
