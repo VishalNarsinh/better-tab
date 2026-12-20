@@ -3307,3 +3307,56 @@ body:not(.clock-mini) .time.moving :is(#clock,#dateText) { cursor:grabbing; }
   .todo-widget button { transition:background-color .18s,color .18s,opacity .18s; }
   .todo-widget .todo-item.done .todo-check { animation:pop .23s var(--ease); }
 }
+
+/* Shared dashboard controls */
+.glass-control { display:grid; grid-template-columns:60px 1fr 43px; align-items:center; gap:8px; font-size:12px; padding:5px 0; }
+.glass-control input { width:100%; min-width:0; }
+.glass-control output { text-align:right; font-variant-numeric:tabular-nums; }
+.widget:is(.type-todo,.type-spotify) { font-family:Inter,system-ui,sans-serif; }
+.sp-panel .list-filter,.sp-panel .queue-tools { flex:none; }
+.sp-panel .list-filter small { flex:none; }
+.sp-panel .queue-tools strong { flex:1; }
+.sp-panel .queue-tools button { padding:5px 9px; }
+.sp-panel .queue-tools:not([hidden]) ~ #results { counter-reset:queue; }
+.sp-panel .queue-tools:not([hidden]) ~ #results .sp-line::before { counter-increment:queue; content:counter(queue); opacity:.65; font-size:11px; }
+@container (min-height:580px) {
+  .sp-panel #results .sp-line { padding-block:10px; }
+  .sp-panel .ly-lines button { padding-block:8px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sp-panel .ly-lines button { transition:color .35s,filter .35s,transform .4s var(--ease); }
+  .sp-panel:not(.lyrics-center) .ly-lines button.current { transform:translateX(3px); width:calc(100% - 3px); }
+  .sp-panel .sp-track img,.todo-widget .inline-steps,.todo-widget .task-sheet { animation:sp-enter .22s ease-out; }
+}
+.todo-widget .todo-check { touch-action:pan-y; cursor:ew-resize; }
+.todo-item.swiped { background:#40bd7840; }
+.todo-widget .step-toggle { font:inherit; font-size:11px; background:var(--task-wash); color:inherit; border:0; padding:2px 6px; border-radius:9px; cursor:pointer; }
+.inline-steps { padding:0 4px 8px 28px; }
+.inline-steps label { display:flex; align-items:center; gap:8px; font-size:13px; padding:5px 0; cursor:pointer; overflow-wrap:anywhere; }
+.inline-steps label:has(:checked) { text-decoration:line-through; opacity:.65; }
+.inline-steps input { accent-color:#269e73; }
+.todo-widget:has(.task-sheet) :is(.task-tools,.todo-scroll,.todo-fab,.todo-progress,.task-undo) { display:none; }
+.todo-widget .task-sheet { overflow:auto; scrollbar-width:thin; font-size:13px; padding:0 3px 8px; }
+.task-sheet h2 { display:none; }
+.task-sheet label { display:block; font-size:12px; margin:6px 0; }
+.todo-widget .task-sheet :is(input:not([type=checkbox]),select,button) { color:inherit; background:var(--task-wash); padding:7px; }
+.todo-widget .task-sheet button[value=save] { color:var(--task-ink); background:var(--task-active); }
+.todo-widget.theme-own .task-sheet { color-scheme:light; }
+.todo-widget.theme-own .task-sheet option { background:#fff; }
+.task-sheet footer { flex-wrap:wrap; }
+.task-sheet [role=alert] { color:var(--task-late); }
+.task-sheet .task-fields { grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr)); }
+.task-sheet .task-steps input[type=checkbox] { flex:none; }
+@container tasks (height > 440px) {
+  .todo-widget .todo-item { padding-block:15px; }
+  .todo-widget .w-head { padding-block:18px 14px; }
+  .todo-widget .todo-text { font-size:15px; }
+}
+.task-day { display:none; }
+@container tasks (height > 410px) and (width > 240px) {
+  .todo-widget:not(:has(.task-sheet)) .task-day { display:block; flex:none; padding:11px 13px; border-radius:14px; background:var(--task-wash); margin:5px 0 8px; }
+  .task-day div { display:flex; justify-content:space-between; font-size:12px; }
+  .task-day progress { appearance:none; display:block; width:100%; height:5px; margin-top:10px; }
+  .task-day progress::-webkit-progress-bar { background:var(--task-wash); border-radius:8px; }
+  .task-day progress::-webkit-progress-value { background:var(--task-green); border-radius:8px; }
+}

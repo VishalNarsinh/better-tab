@@ -77,7 +77,7 @@ Choose **+ → Widgets → Countdown**. Enter an event and date, then select **S
 
 ### To-do
 
-New lists use Glass. Use Appearance to switch themes. The header shows daily completions and a ring for overall list progress. Wide lists have filter tabs and narrow lists use a dropdown. Use the + in the header to add tasks.
+New lists use Glass. Use Appearance to switch themes. The header shows daily completions and a daily progress ring. Wide lists have filter tabs and narrow lists use a dropdown. Use the + in the header to add tasks.
 
 Open **+ → Widgets → To-do**. Use **+** to add a task, then **•••** beside it to set priority, a category, due date, repeat schedule, reminder and subtasks. The checkbox outline indicates high (red), medium (orange) or low (blue) priority. Check off subtasks in task details and save. **Start Pomodoro** saves the task and starts an unused timer or adds one when space permits.
 
@@ -90,3 +90,11 @@ Daily, weekly and monthly repeats create the next future occurrence on completio
 Drag the large clock or date in any direction. Press Escape during a drag to cancel or double-click the clock to restore the wallpaper's original position. Each profile remembers its position for each wallpaper. A moved clock appears in front of the scenery. The small top-bar clock stays in the bar.
 
 Drag a To-do edge or corner to resize it. Drag its header to move it. Right-click → Appearance offers preset sizes in rows × columns, including 5×4 and full-height 6×4. Leave enough free grid cells for the new size.
+
+### Spotify and To-do together
+
+Add both widgets in grid mode. Right-click either → **Appearance → Spotify left · To-do right** to place unlocked cards at full height when both sides are clear. **Lock position** prevents accidental dragging and resizing. Select Glass to adjust opacity and blur separately for each card.
+
+In To-do, enter a task such as `Gym tomorrow at 6pm`. English date suffixes include today, tomorrow, weekday names and YYYY-MM-DD. Due times use local time. Set **Notify me** separately for a desktop reminder. Use **•••** to edit inside the card, or expand the subtask count to check steps directly. Swipe right from the check circle to finish a task. Drag the text to reorder. Daily progress counts today's completions against those completions plus unfinished overdue, due-today and unscheduled tasks.
+
+In Spotify Library, open a playlist and type a track or artist name to search successive pages. Results keep the original playlist positions. Queue supports filtering, refresh and skipping the current song on the connected device. Spotify controls which playlists and queued tracks are available.

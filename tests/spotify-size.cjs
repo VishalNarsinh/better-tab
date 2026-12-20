@@ -115,6 +115,30 @@ for (const side of ['right','left']) {
   assert.ok((side === 'right' ? 1920 - box.x - box.width : box.x) < 70);
   assert.ok(Math.abs(box.y + box.height - 886) < 1);
 }
+await p.click('#addBtn');
+await p.click('[data-tab=widgets]');
+await p.locator('.widget-card').filter({hasText:/^To-do/}).click();
+const todo = p.locator('.type-todo');
+await todo.waitFor();
+await p.waitForTimeout(800);
+async function appearance(){
+  await todo.locator('.w-name').click({button:'right'});
+  await p.click('[data-act=settings]:visible');
+}
+await appearance();
+await p.getByText('Spotify left · To-do right',{exact:true}).click();
+await p.waitForSelector('.type-todo.size-4x6');
+assert.ok((await todo.boundingBox()).x > 1400);
+assert.ok((await widget.boundingBox()).x < 70);
+await appearance();
+await p.locator('.glass-control input').last().evaluate(el=>{el.value=13;el.dispatchEvent(new Event('input'))});
+await p.getByText('Lock position',{exact:true}).click();
+await p.keyboard.press('Escape');
+await p.waitForTimeout(450);
+await p.reload();
+await p.waitForSelector('.type-todo.size-4x6');
+assert.equal(await todo.locator('.sp-edge').count(),0);
+assert.ok(await todo.evaluate(el=>el.style.backdropFilter.includes('13px')));
 assert.deepEqual(errors,[]);
 console.log('Spotify 6×4 menu, drag, reload and viewport checks passed.');
 }finally{await b.close()}

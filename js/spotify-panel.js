@@ -51,6 +51,8 @@ export function openMusic(body, back, startView) {
       <form id="search"><input type="text" required placeholder="Search songs or artists" aria-label="Search songs"><button title="Search" aria-label="Search">${icon('search')}</button></form>
       <nav><button id="liked">Liked</button><button id="playlists">Playlists</button><button id="recent">Recent</button><button id="queue">Queue</button></nav>
       <div class="sp-line sp-collection" hidden><button id="back-lists">‹ Playlists</button><a target="_blank" rel="noopener"></a></div>
+      <div class="sp-line list-filter" hidden><input type="text" aria-label="Filter tracks" placeholder="Search this playlist"><small aria-live="polite"></small></div>
+      <div class="sp-line queue-tools" hidden><strong></strong><button class="queue-refresh">Refresh</button><button class="queue-skip">Skip</button></div>
       <div id="embed"></div><div id="results"></div><button id="more" hidden>Load more</button></div>
     </section>`;
   body.append(panel);
@@ -253,7 +255,7 @@ export function openMusic(body, back, startView) {
         $('.sp-tint.active')?.classList.remove('active');
         next.classList.add('active');
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-          art.animate([{opacity:.45, transform:'scale(.96)'}, {opacity:1, transform:'none'}], {duration:220});
+          art.animate([{opacity:.2, transform:'translateY(6px) scale(.97)'}, {opacity:1, transform:'none'}], {duration:420,easing:'cubic-bezier(.2,.75,.25,1)'});
       };
       art.src = src;
     }
@@ -319,6 +321,7 @@ export function openMusic(body, back, startView) {
     const [,kind,id] = uri.split(':');
     const el = document.createElement('div');
     el.className = 'sp-line';
+    el.dataset.search = title(item).toLocaleLowerCase();
     const inline = kind === 'playlist' || !!playlist;
     const name = document.createElement(inline ? 'button' : 'a');
     name.className = 'sp-name';
@@ -369,7 +372,7 @@ export function openMusic(body, back, startView) {
       el.append(tile);
     }
     el.append(name,play);
-    if (kind === 'track') {
+    if (kind === 'track' && $('.queue-tools').hidden) {
       const add = document.createElement('button');
       add.className = 'sp-add';
       add.title = add.ariaLabel = 'Add to queue';
@@ -388,6 +391,28 @@ export function openMusic(body, back, startView) {
     el.append(embed);
     $('#results').append(el);
   }
+  const filter = $('.list-filter input');
+  let moreTracks, searchTimer;
+  function filterTracks() {
+    const query = filter.value.trim().toLocaleLowerCase();
+    let matches = 0;
+    for (const row of panel.querySelectorAll('#results .sp-line')) {
+      row.hidden = !row.dataset.search.includes(query);
+      if (!row.hidden) matches++;
+    }
+    $('.list-filter small').textContent = matches + (moreTracks ? '+' : '') + ' found';
+    clearTimeout(searchTimer);
+    if (query && moreTracks) searchTimer = setTimeout(() => {
+      if (panel.isConnected && !$('#browse').hidden && moreTracks) run(moreTracks);
+    }, 320);
+  }
+  filter.oninput = () => { $('#results').scrollTop = 0; filterTracks(); };
+  click('.queue-refresh',()=>load('me/player/queue'));
+  click('.queue-skip',async () => {
+    await command('next',undefined,'POST');
+    await new Promise(resolve=>setTimeout(resolve,500));
+    if (!$('.queue-tools').hidden) await load('me/player/queue');
+  });
   let previousList;
   click('#back-lists', () => {
     if (!previousList) return load('me/playlists');
@@ -402,6 +427,12 @@ export function openMusic(body, back, startView) {
     showCollection(null);
   });
   function showCollection(playlist) {
+    clearTimeout(searchTimer);
+    moreTracks = null;
+    filter.value = '';
+    $('.list-filter').hidden = !playlist;
+    $('.list-filter small').textContent = '';
+    $('.queue-tools').hidden = true;
     $('.sp-collection').hidden = !playlist;
     $('#search').hidden = $('#browse nav').hidden = !!playlist;
     $('#embed').replaceChildren();
@@ -419,6 +450,8 @@ export function openMusic(body, back, startView) {
         hidden:$('#more').hidden,more:$('#more').onclick} : null;
       showCollection(playlist);
     }
+    clearTimeout(searchTimer);
+    moreTracks = null;
     const n = ++sequence;
     $('#more').hidden = true;
     if (!more) { page = 0; $('#results').replaceChildren(); }
@@ -428,7 +461,8 @@ export function openMusic(body, back, startView) {
     const results = $('#results');
     if (!more) results.textContent = 'Loading…';
     let data;
-    const query = (path.includes('?')?'&':'?')+'limit=10&offset='+page;
+    const limit = playlist && filter.value.trim() ? 50 : 10;
+    const query = (path.includes('?')?'&':'?')+'limit='+limit+'&offset='+page;
     try {
       try { data = await api(isQueue ? path : path+query); }
       catch (error) {
@@ -451,6 +485,12 @@ export function openMusic(body, back, startView) {
     if (!more) { results.replaceChildren(); results.scrollTop = 0; }
     const list = isQueue ? {items:data?.queue || []} : data?.tracks || data || {};
     const entries = list.items || [];
+    if (isQueue) {
+      $('.list-filter').hidden = $('.queue-tools').hidden = false;
+      filter.placeholder = 'Find in queue';
+      $('.queue-tools strong').textContent = 'Up next · ' + entries.length;
+      $('.queue-skip').disabled = !entries.length;
+    } else if (playlist) filter.placeholder = 'Search this playlist';
     entries.forEach((entry,i) => {
       const track = entry?.item ?? entry?.track ?? entry;
       if (!track || (playlist && (track.is_local || entry.is_local || track.is_playable === false))) return;
@@ -458,9 +498,15 @@ export function openMusic(body, back, startView) {
       row(track, playlist, (list.offset ?? page) + i);
     });
     if (!$('#results').childElementCount) $('#results').textContent = 'No results';
+    const oldPage = page;
     page = (list.offset ?? page) + entries.length;
     $('#more').hidden = !list.next || path.endsWith('recently-played');
-    click('#more',()=>load(path,true,playlist));
+    const fetchMore = () => load(path,true,playlist);
+    click('#more',fetchMore);
+    if (playlist || isQueue) {
+      if (playlist && list.next && entries.length && page > oldPage) moreTracks = fetchMore;
+      filterTracks();
+    }
   }
   submit('#search',q=>load('search?type=track&q='+encodeURIComponent(q)));
   click('#queue',()=>load('me/player/queue'));

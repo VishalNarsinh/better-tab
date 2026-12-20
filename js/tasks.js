@@ -17,8 +17,8 @@ export function nextTask(task, id) {
     steps:task.steps?.map(step => ({...step,done:false}))};
 }
 
-export function details(task, save, focus) {
-  const dialog = document.createElement('dialog');
+export function details(task, save, focus, body) {
+  const dialog = document.createElement('div');
   dialog.className = 'sheet task-sheet';
   dialog.innerHTML = `<form>
     <h2>Task details</h2>
@@ -27,7 +27,7 @@ export function details(task, save, focus) {
       <label>Priority<select name="priority"><option value="">None</option><option>High</option><option>Medium</option><option>Low</option></select></label>
       <label>Category<input type="text" name="tag" maxlength="24" placeholder="Work, home…"></label>
       <label>Due date<input name="due" type="date" max="9999-12-31"></label>
-      <label>Repeat<select name="repeat"><option value="">Never</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+      <label>Due time<input name="time" type="time"></label><label>Repeat<select name="repeat"><option value="">Never</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
     </div>
     <label>Notify me<input name="alarm" type="datetime-local" max="9999-12-31T23:59"></label>
     <div class="task-steps"></div>
@@ -35,10 +35,10 @@ export function details(task, save, focus) {
     <p role="alert"></p>
     <footer><button type="submit" value="focus">Start Pomodoro</button><button type="button" class="cancel">Cancel</button><button type="submit" value="save">Save</button></footer>
   </form>`;
-  document.body.append(dialog);
+  body.append(dialog);
   const form = dialog.firstElementChild, fields = form.elements;
   fields.task.value = task.text;
-  for (const key of ['priority','tag','due','repeat']) fields[key].value = task[key] || '';
+  for (const key of ['priority','tag','due','time','repeat']) fields[key].value = task[key] || '';
   if (task.reminder) {
     const date = new Date(task.reminder);
     fields.alarm.value = dayKey(date) + 'T' + date.toTimeString().slice(0,5);
@@ -56,9 +56,9 @@ export function details(task, save, focus) {
   }
   task.steps?.forEach(add);
   form.querySelector('.step-add').onclick = () => add();
-  form.querySelector('.cancel').onclick = () => dialog.close();
+  form.querySelector('.cancel').onclick = () => dialog.remove();
   form.querySelector('[value=focus]').hidden = !!task.done;
-  dialog.onclose = () => dialog.remove();
+
   form.onsubmit = async e => {
     e.preventDefault();
     const error = form.querySelector('[role=alert]');
@@ -66,18 +66,19 @@ export function details(task, save, focus) {
     const text = values.task.trim();
     if (!text) return fields.task.focus();
     const reminder = values.alarm ? new Date(values.alarm).getTime() : null;
+    if (values.time && !values.due) return error.textContent = "Choose a date for the due time.";
     if (values.repeat && !values.due) return error.textContent = 'Choose a due date for repeating tasks.';
     if (reminder && values.alarm !== priorAlarm) {
       if (reminder <= Date.now()) return error.textContent = 'Choose a future reminder.';
       if (!await chrome.permissions.request({permissions:['notifications']}).catch(()=>false))
         return error.textContent = 'Allow notifications or clear the reminder to save.';
     }
-    if (!dialog.open) return;
+    if (!dialog.isConnected) return;
     const subtasks = [...steps.children].map(row => ({text:row.children[1].value.trim(), done:row.children[0].checked})).filter(s => s.text);
     Object.assign(task, {text, reminder, steps:subtasks, tag:values.tag.trim(), priority:values.priority,
-      anchor:values.due === task.due && task.anchor || Number(values.due.slice(-2)), due:values.due, repeat:values.repeat});
+      anchor:values.due === task.due && task.anchor || Number(values.due.slice(-2)), due:values.due, time:values.time, repeat:values.repeat});
     save();
-    dialog.close();
+    dialog.remove();
     if (e.submitter?.value === 'focus') focus(text);
   };
   form.onkeydown = e => {
@@ -86,7 +87,10 @@ export function details(task, save, focus) {
       form.requestSubmit(form.querySelector('[value=save]'));
     }
   };
-  dialog.showModal();
+  dialog.onkeydown = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); dialog.remove(); }
+  };
+  fields.task.focus({preventScroll:true});
 }
 
 export function decorate(row, task, open) {
@@ -94,7 +98,7 @@ export function decorate(row, task, open) {
   button.className = 'task-details';
   button.title = button.ariaLabel = 'Task details';
   button.textContent = '•••';
-  button.onclick = open;
+  button.onclick = () => open(false);
   row.append(button);
   row.dataset.priority = task.priority || '';
   const text = row.querySelector('.todo-text');
@@ -109,11 +113,11 @@ export function decorate(row, task, open) {
     return badge;
   };
   if (task.due) {
-    const overdue = !task.done && task.due < dayKey();
+    const overdue = !task.done && (task.due < dayKey() || (task.time && new Date(task.due+'T'+task.time) < new Date()));
     const date = new Date(task.due+'T12:00');
     const short = date.toLocaleDateString(undefined,{month:'short',day:'numeric',
       year:date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'});
-    const due = add((task.due === dayKey() ? 'Today' : short) + (task.repeat ? ' ↻' : ''), overdue ? 'late' : '');
+    const due = add((task.due === dayKey() ? 'Today' : short) + (task.time ? ' · '+task.time : '') + (task.repeat ? ' ↻' : ''), overdue ? 'late' : '');
     if (overdue) due.title = 'Overdue';
   }
   if (task.tag) {
@@ -125,10 +129,68 @@ export function decorate(row, task, open) {
     const meter = document.createElement('progress');
     meter.max = task.steps.length;
     meter.value = done;
-    add(done + '/' + meter.max,'').append(meter);
+    const expand = document.createElement('button');
+    expand.className = 'step-toggle';
+    expand.ariaLabel = 'Show subtasks';
+    expand.ariaExpanded = String(!!task.expanded);
+    expand.textContent = (task.expanded ? '▾ ' : '▸ ') + done + '/' + meter.max;
+    expand.append(meter);
+    expand.onclick = () => { task.expanded = !task.expanded; open(true); };
+    meta.append(expand);
   }
   if (task.reminder && !task.done) {
     const time = new Date(task.reminder);
     add(time.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),'').title = time.toLocaleString();
   }
+}
+
+// Only consume a complete trailing date phrase. Keep ambiguous text verbatim.
+export function parseTask(text, now = new Date()) {
+  const match = text.match(/^(.+?)\s+(today|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday|\d{4}-\d\d-\d\d)(?:\s+(?:at\s+)?(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?)?$/i);
+  if (!match) return {text};
+  const [,name,when,hour,min,period] = match;
+  const key = when.toLowerCase();
+  const date = new Date(now);
+  date.setHours(12,0,0,0);
+  if (/^\d/.test(key)) {
+    if (dayKey(new Date(key+'T12:00')) !== key) return {text};
+  } else if (key !== 'today') {
+    const weekday = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'].indexOf(key);
+    date.setDate(date.getDate() + (key === 'tomorrow' ? 1 : ((weekday-date.getDay()+7)%7 || 7)));
+  }
+  const result = {text:name.trim(), due:/^\d/.test(key) ? key : dayKey(date)};
+  if (hour) {
+    if (period ? +hour < 1 || +hour > 12 : +hour > 23) return {text};
+    const h = period ? +hour % 12 + (/pm/i.test(period) ? 12 : 0) : +hour;
+    result.time = String(h).padStart(2,'0') + ':' + (min || '00');
+  }
+  return result;
+}
+
+export function swipeCheck(row, complete) {
+  const check = row.querySelector('.todo-check');
+  check.onpointerdown = e => {
+    if (e.button || !e.isPrimary) return;
+    e.stopPropagation();
+    row.draggable = false;
+    check.setPointerCapture(e.pointerId);
+    const threshold = Math.min(85,row.clientWidth*.35);
+    check.onpointermove = ev => {
+      const x = Math.max(0,Math.min(ev.clientX-e.clientX,threshold));
+      row.style.translate = x + 'px';
+      row.classList.toggle('swiped',x >= threshold);
+    };
+    check.onlostpointercapture = () => {
+      row.draggable = true;
+      row.style.translate = '';
+      row.classList.remove('swiped');
+      check.onpointermove = null;
+    };
+    check.onpointerup = ev => {
+      if (ev.clientX-e.clientX >= threshold) {
+        check.onclick = event => event.stopPropagation();
+        complete();
+      }
+    };
+  };
 }

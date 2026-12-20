@@ -1,4 +1,4 @@
-import { dayKey, nextTask, decorate, details } from './tasks.js';
+import { dayKey, nextTask, decorate, details, parseTask, swipeCheck } from './tasks.js';
 import { habit, countdown } from "./planning.js";
 import { spotify } from './spotify.js';
 import { requestSite } from './access.js';
@@ -137,11 +137,12 @@ export const WIDGET_TYPES = {
       head.append(summary, plus);
       body.innerHTML = `
         <div class="task-tools"><select aria-label="Task view"><option>All</option><option>Today</option><option>Upcoming</option><option>Completed</option></select><nav aria-label="Task views"></nav></div>
+        <div class="task-day"><div><b>Daily progress</b><span></span></div><progress></progress></div>
         <div class="todo-progress" hidden><span></span></div>
         <div class="todo-scroll">
           <ul class="todo-list"></ul>
           <button class="task-empty" type="button"></button>
-          <form class="todo-add" hidden><input type="text" placeholder="New task" maxlength="120" aria-label="New task"></form>
+          <form class="todo-add" hidden><input type="text" placeholder="Gym tomorrow at 6pm" maxlength="120" aria-label="New task"></form>
         </div>`;
       const scroller = body.querySelector('.todo-scroll');
       const list = body.querySelector('.todo-list');
@@ -238,7 +239,8 @@ export const WIDGET_TYPES = {
           const text = li.querySelector('.todo-text');
           text.textContent = it.text;
           text.title = it.text + ' · Double-click to edit';
-          decorate(li,it,()=>details(it,commit,api.focusTask));
+          decorate(li,it,expand => expand ? commit() : details(it,commit,api.focusTask,body));
+          swipeCheck(li,()=>toggle(li,it));
           // One click ticks it straight away. A double-click on the text edits it instead
           // (and takes back the tick its first click made).
           li.addEventListener('click', (e) => {
@@ -281,6 +283,19 @@ export const WIDGET_TYPES = {
             api.save();
           });
           list.append(li);
+          if (it.expanded && it.steps?.length) {
+            const group = document.createElement('li');
+            group.className = 'inline-steps';
+            for (const step of it.steps) {
+              const label = document.createElement('label'), box = document.createElement('input');
+              box.type = 'checkbox';
+              box.checked = step.done;
+              box.onchange = () => { step.done = box.checked; commit(); };
+              label.append(box,step.text);
+              group.append(label);
+            }
+            list.append(group);
+          }
         }
         const total = items().length, done = items().filter((x) => x.done).length;
         api.setCount(!d.count || !total ? '' : done === total ? 'All done' : `${total - done} left`);
@@ -289,8 +304,15 @@ export const WIDGET_TYPES = {
         empty.textContent = !total ? '+  Add your first task' : ({
           Today:'Nothing due today', Upcoming:'No upcoming tasks', Completed:'No completed tasks'
         }[filter.value] || '+  Add a task');
-        summary.style.setProperty('--done', total ? (100*done/total)+'%' : '0%');
-        summary.title = done + ' of ' + total + ' complete';
+        const finished = d.daily?.date === dayKey() ? d.daily.count : 0;
+        const remaining = items().filter(x=>!x.done && (!x.due || x.due <= dayKey())).length;
+        const dailyTotal = remaining + finished;
+        summary.style.setProperty('--done', dailyTotal ? (100*finished/dailyTotal)+'%' : '0%');
+        const daily = body.querySelector('.task-day');
+        daily.querySelector('span').textContent = finished + ' / ' + dailyTotal;
+        daily.querySelector('progress').max = dailyTotal || 1;
+        daily.querySelector('progress').value = finished;
+        summary.title = finished + ' of ' + dailyTotal + ' today, including unscheduled tasks';
         widget.classList.toggle('todo-empty', !total);
         progress.hidden = !d.progress || !total;
         progress.firstElementChild.style.width = total ? `${(done / total) * 100}%` : '0';
@@ -342,8 +364,8 @@ export const WIDGET_TYPES = {
         e.preventDefault();
         const text = input.value.trim();
         if (!text) return;
-        const it = { id: uid(), text, done: false };
-        if (filter.value === 'Today') it.due = dayKey();
+        const it = { id: uid(), ...parseTask(text), done: false };
+        if (filter.value === 'Today' && !it.due) it.due = dayKey();
         else filter.value = 'All';
         if (d.newOnTop) items().unshift(it); else items().push(it);
         input.value = '';
@@ -1431,8 +1453,11 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       connect: () => openConnect(w),
       // 'Settings' from inside a widget (e.g. an empty world clock's 'Choose cities')
     });
-    if (resizable(w.type)) enableWidgetResize(el, w);
-    enableDrag(el, w);
+    if (resizable(w.type)) applyGlass(el,w);
+    if (!w.locked) {
+      if (resizable(w.type)) enableWidgetResize(el, w);
+      enableDrag(el, w);
+    }
     return el;
   }
 
@@ -1544,6 +1569,30 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     box.style.top = clampTop(y) + 'px';
   }
 
+  function pairWidgets(left, right) {
+    const others = getList().filter(item => item !== left && item !== right);
+    const g = grid();
+    const taken = takenBy(others);
+    if (g.across < 8 || view.maxX || usedCells(others) + 48 > Math.max(capacity(),usedCells(getList())) ||
+        !fitsAt(g,taken,0,0,4,6) || !fitsAt(g,taken,g.across-4,0,4,6)) {
+      return showNoRoom('Clear four columns on each side for this layout.');
+    }
+    for (const [item,gx] of [[left,0],[right,g.across-4]]) {
+      const el = mounted.get(item.id);
+      el.classList.replace('size-' + item.size,'size-4x6');
+      const at = cellPx(g,{x:gx,y:0});
+      Object.assign(item,{size:'4x6',gx,gy:0,x:at.x/innerWidth,y:at.y/innerHeight});
+    }
+    save();
+    render();
+  }
+
+  function applyGlass(el,w) {
+    if (lookOf(w) !== 'glass') return;
+    el.style.backgroundColor = 'rgb(8 12 14 / ' + (w.opacity ?? 55) + '%)';
+    el.style.backdropFilter = 'blur(' + (w.blur ?? 26) + 'px) saturate(150%)';
+  }
+
   function drawMenu(w) {
     if (!isKnownWidget(w.type)) return;
     const type = WIDGET_TYPES[w.type];
@@ -1553,7 +1602,8 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     if (menuMode === 'edit') return drawEdit(w, type, own);
     menu.setAttribute('aria-label', 'Appearance');
     const rows = [
-      ...(sizes.length > 1 ? [{
+      ...(resizable(w.type) ? [{label:'Lock position',get:()=>!!w.locked,set:v=>{w.locked=v;},redraw:true}] : []),
+      ...(sizes.length > 1 && !w.locked ? [{
         label: 'Size', choice: resizable(w.type)
           ? sizes.map(([id]) => [id, id.split('x').reverse().join('×')]) : sizes,
         hint: resizable(w.type) ? 'Rows × columns · 6×4 is tall, 2×4 is wide' : undefined,
@@ -1566,8 +1616,35 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
           resizeTo(w, v);
         },
       }] : []),
-      { label: 'Theme', choice: themesOf(type), get: () => lookOf(w), set: (v) => { w.bg = v; } },
+      { label: 'Theme', redraw:true, choice: themesOf(type), get: () => lookOf(w), set: (v) => { w.bg = v; } },
     ];
+    if (resizable(w.type) && lookOf(w) === 'glass') {
+      rows.push({custom(box) {
+        for (const [key,name,max,def,unit] of [['opacity','Opacity',100,55,'%'],['blur','Blur',48,26,'px']]) {
+          const label = document.createElement('label'), slider = document.createElement('input'), value = document.createElement('output');
+          label.className = 'glass-control';
+          slider.type = 'range';
+          slider.max = max;
+          slider.value = w[key] ?? def;
+          value.value = slider.value + unit;
+          slider.oninput = () => {
+            w[key] = slider.valueAsNumber;
+            value.value = slider.value + unit;
+            applyGlass(mounted.get(w.id),w);
+            save();
+          };
+          label.append(name,slider,value);
+          box.append(label);
+        }
+      }});
+    }
+    if (resizable(w.type) && gridOn() && !w.locked) {
+      const other = getList().find(item => item.type !== w.type && resizable(item.type) && !item.locked);
+      if (other) rows.push({actions:[{
+        label:'Spotify left · To-do right', keepClosed:true,
+        run:()=> w.type === 'spotify' ? pairWidgets(w,other) : pairWidgets(other,w),
+      }]});
+    }
     const chips = [
       ...(type.chips?.(w) || []),
     ];
@@ -2079,7 +2156,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
   function enableDrag(el, w) {
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      if (e.target.closest('button, a, input, textarea, select, label, [contenteditable="true"]')) return;
+      if (e.target.closest('.todo-item, .task-sheet, button, a, input, textarea, select, label, [contenteditable="true"]')) return;
       const r = el.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       const onHead = y <= 44;

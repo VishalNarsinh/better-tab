@@ -52,8 +52,12 @@ const edge = await widget.locator('.sp-edge.s').boundingBox();
 await move(edge.x+40,edge.y+3,0,400);
 await p.waitForSelector('.type-todo.size-4x6');
 await widget.screenshot({path:'/tmp/todo.png'});
+await p.click('.step-toggle');
+await p.check('.inline-steps input');
+assert.equal(await p.locator('.step-toggle progress').getAttribute('value'),'1');
 assert.equal(await widget.locator('.task-tools nav').isVisible(),true);
-await p.click('.todo-check');
+const point = await p.locator('.todo-check').boundingBox();
+await move(point.x+8,point.y+8,110,0);
 await p.waitForTimeout(400);
 assert.equal(await p.locator('.todo-item').count(),2);
 await p.click('.task-undo');
@@ -78,11 +82,12 @@ await p.waitForSelector('.type-todo.size-3x2');
 assert.equal(await p.textContent('.task-tag'),'Study');
 await widget.hover();
 await p.click('.todo-fab');
-for(const task of ['Schedule dentist appointment','Pick up groceries','Plan weekend trip']){
+for(const task of ['Gym tomorrow at 6pm','Pick up groceries','Plan weekend trip']){
   await p.fill('.todo-add input',task);
   await p.press('.todo-add input','Enter');
 }
 await p.press('.todo-add input','Escape');
+assert.ok(await p.locator('.task-meta').filter({hasText:'18:00'}).count());
 await p.mouse.move(4,4);
 for (const [width,height] of [[175,175],[364,174],[380,530]]) {
   await widget.evaluate((el,[w,h])=>{
