@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BetterTab Personal",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
   "background": {
     "service_worker": "js/background.js",
@@ -15,7 +15,8 @@
     "unlimitedStorage",
     "favicon",
     "identity",
-    "scripting"
+    "scripting",
+    "alarms"
   ],
   "icons": {
     "16": "assets/icon16.png",
@@ -28,7 +29,7 @@
   },
   "minimum_chrome_version": "114",
   "optional_permissions": [
-    "geolocation"
+    "geolocation", "notifications"
   ],
   "optional_host_permissions": [
     "https://*/*"

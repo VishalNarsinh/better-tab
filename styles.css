@@ -3192,3 +3192,39 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .count-summary small { margin-top:5px; opacity:.75; }
 .count-summary section { text-align:center; line-height:1; padding-right:5px; }
 .count-summary section small { font-size:11px; font-weight:600; }
+
+/* Task planning */
+.task-tools { display:flex; align-items:center; gap:6px; flex:none; font-size:11px; margin-bottom:5px; }
+.task-tools select,.task-tools button,.task-details { font:inherit; color:inherit; border:0; background:transparent; cursor:pointer; }
+.task-tools select { background:#8882; padding:4px; border-radius:8px; }
+.task-tools option { background:white; color:#222; }
+.task-tools span { opacity:.7; }
+.task-tools:has(button:not([hidden])) span { display:none; }
+.task-tools button { font-weight:700; color:#509fff; }
+.size-2x2 .task-tools span,.size-2x4 .task-tools span { font-size:10px; }
+.todo-widget .task-details { font-size:10px; padding:5px 0; opacity:.72; }
+.todo-widget .todo-del { right:22px; }
+.todo-widget .todo-star { right:46px; }
+.todo-widget .todo-item:not(.done)[data-priority=High] .todo-check { box-shadow:inset 0 0 0 2px #f45655; }
+.todo-widget .todo-item:not(.done)[data-priority=Medium] .todo-check { box-shadow:inset 0 0 0 2px #f8a22a; }
+.todo-widget .todo-item:not(.done)[data-priority=Low] .todo-check { box-shadow:inset 0 0 0 2px #4a98ff; }
+.todo-text:has(small) { white-space:normal; overflow-wrap:anywhere; }
+.todo-text small { display:inline-block; margin:2px 0 0 5px; font-size:10px; font-weight:550; }
+.todo-text small.late { color:#ed5555; }
+.task-tag { padding:1px 6px; border-radius:8px; }
+.todo-text progress { width:34px; height:6px; margin-left:5px; accent-color:#37b184; }
+.todo-widget .todo-scroll.scrolls { max-height:100%; flex:1; }
+.task-sheet { color-scheme:dark; }
+.task-fields { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+.task-fields label { min-width:0; }
+.task-sheet :is(select,input:not([type=checkbox]),button) { border:0; border-radius:10px; padding:9px; color:inherit; background:#ffffff15; font:inherit; }
+.task-sheet :is(input:not([type=checkbox]),select) { width:100%; margin-top:4px; min-width:0; color:white; }
+.task-sheet option { background:#24242a; }
+.task-sheet button { font-size:13px; cursor:pointer; }
+.task-sheet button:hover { background:#ffffff30; }
+.task-sheet footer,.task-steps div { display:flex; align-items:center; gap:8px; margin-top:6px; }
+.task-sheet footer { justify-content:flex-end; }
+.task-sheet button[value=focus] { margin-right:auto; }
+.task-sheet button[value=save] { background:white; color:#16181a; font-weight:650; }
+.task-sheet .step-add { margin-top:8px; }
+.task-sheet [role=alert] { font-size:12px; color:#ffb5ac; }

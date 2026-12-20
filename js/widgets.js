@@ -1,3 +1,4 @@
+import { dayKey, nextTask, decorate, details } from './tasks.js';
 import { habit, countdown } from "./planning.js";
 import { spotify } from './spotify.js';
 import { requestSite } from './access.js';
@@ -99,9 +100,9 @@ export const WIDGET_TYPES = {
   todo: {
     showName: true, // the one widget with a title
     name: 'To-do',
-    description: 'A checklist. Add it again for another list.',
+    description: 'Plan tasks, reminders, subtasks and focus sessions.',
     icon: ICONS.todo,
-    size: '2x2', // new ones start small
+    size: '4x2',
     sizes: ['2x2', '2x4', '4x2', '4x4'],
     theme: {}, // its own look ("Default"): white
     create: () => ({ items: [], title: 'To-do' }),
@@ -131,6 +132,7 @@ export const WIDGET_TYPES = {
       plus.className = 'todo-fab';
       widget.append(plus);
       body.innerHTML = `
+        <div class="task-tools"><select aria-label="Task view"><option>All</option><option>Today</option><option>Upcoming</option><option>Completed</option></select><span></span><button hidden>Undo</button></div>
         <div class="todo-progress" hidden><span></span></div>
         <div class="todo-scroll">
           <ul class="todo-list"></ul>
@@ -143,26 +145,66 @@ export const WIDGET_TYPES = {
       const progress = body.querySelector('.todo-progress');
       const items = () => (d.items = d.items || []);
       const removeDone = () => d.completed === 'remove';
+      let lastDay = dayKey();
+      const rollover = setInterval(() => {
+        if (!widget.isConnected) return clearInterval(rollover);
+        if (lastDay !== dayKey() && !body.querySelector('.todo-edit')) {
+          lastDay = dayKey();
+          draw();
+        }
+      }, 30000);
+      const filter = body.querySelector('.task-tools select'), undo = body.querySelector('.task-tools button');
+      filter.onchange = () => draw();
+      let timeout;
+      function offerUndo(action) {
+        clearTimeout(timeout);
+        undo.hidden = false;
+        undo.onclick = () => { undo.hidden = true; action(); commit(); };
+        timeout = setTimeout(() => { undo.hidden = true; }, 6500);
+      }
       let dragId = null;
 
       // Starred first, then the list's own order; finished tasks sink to the bottom.
       function visible() {
         const rank = (x) => (x.done ? 2 : 0) + (x.star && !x.done && d.starFirst !== false ? -1 : 0);
-        return items().map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0]);
+        return items().filter(x => {
+          if (filter.value === 'Completed') return x.done;
+          if (filter.value === 'Today') return !x.done && x.due && x.due <= dayKey();
+          if (filter.value === 'Upcoming') return !x.done && x.due > dayKey();
+          return true;
+        }).map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0]);
       }
       const commit = () => { api.save(); draw(); };
       // A finished task is crossed off first, then sinks or goes away.
       function toggle(li, it) {
+        const index = items().indexOf(it);
+        const old = {...it}, previous = d.daily;
+        const next = !it.done && it.repeat ? nextTask(it, uid()) : null;
+        if (next) {
+          items().splice(index+1,0,next);
+          // Only the new occurrence owns the repeat schedule.
+          it.repeat = '';
+        }
+        const count = d.daily?.date === dayKey() ? d.daily.count : 0;
+        d.daily = {date:dayKey(), count:Math.max(0,count + (!it.done ? 1 : it.finished === dayKey() ? -1 : 0))};
         it.done = !it.done;
+        it.finished = it.done ? dayKey() : null;
+        if (it.done && removeDone()) d.items = items().filter(x=>x!==it);
         api.save();
         li.classList.toggle('done', it.done);
-        clearTimeout(li.settle);
-        li.settle = setTimeout(() => {
-          if (it.done && removeDone()) { d.items = items().filter((x) => x !== it); commit(); } else draw();
-        }, it.done ? 320 : 0); // a moment to see the tick, then it sinks
+        li.style.pointerEvents = 'none';
+        const settle = setTimeout(draw, 300);
+        offerUndo(() => {
+          clearTimeout(settle);
+          if (next) d.items = items().filter(x=>x!==next);
+          if (!items().includes(it)) items().splice(index,0,it);
+          Object.assign(it,old);
+          d.daily = previous;
+        });
       }
 
       function draw() {
+        body.querySelector('.task-tools span').textContent = (d.daily?.date === dayKey() ? d.daily.count : 0) + ' done today';
         list.innerHTML = '';
         const shown = visible();
         for (const it of shown) {
@@ -176,21 +218,28 @@ export const WIDGET_TYPES = {
           const text = li.querySelector('.todo-text');
           text.textContent = it.text;
           text.title = it.text + ' · Double-click to edit';
+          decorate(li,it,()=>details(it,commit,api.focusTask));
           // One click ticks it straight away. A double-click on the text edits it instead
           // (and takes back the tick its first click made).
           li.addEventListener('click', (e) => {
             if (e.target.closest('button, input')) return;
             if (e.detail > 1) return;
-            toggle(li, it);
+            if (e.target.closest('.todo-text')) li.tick = setTimeout(()=>{
+              if (li.isConnected && !li.querySelector('.todo-edit')) toggle(li,it);
+            },280);
+            else toggle(li, it);
           });
           li.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === li) { e.preventDefault(); toggle(li, it); } });
           li.querySelector('.todo-star').addEventListener('click', () => { it.star = !it.star; commit(); });
-          li.querySelector('.todo-del').addEventListener('click', () => { d.items = items().filter((x) => x !== it); commit(); });
+          li.querySelector('.todo-del').addEventListener('click', () => {
+            const index = items().indexOf(it);
+            items().splice(index,1);
+            offerUndo(()=>items().splice(index,0,it));
+            commit();
+          });
           text.addEventListener('dblclick', () => {
-            clearTimeout(li.settle);
-            it.done = !it.done; // undo the first click's tick
-            api.save();
-            li.classList.toggle('done', it.done);
+            clearTimeout(li.tick);
+            if (!li.isConnected) return;
             edit(li, it);
           });
           // drag to reorder
@@ -287,6 +336,8 @@ export const WIDGET_TYPES = {
         const text = input.value.trim();
         if (!text) return;
         const it = { id: uid(), text, done: false };
+        if (filter.value === 'Today') it.due = dayKey();
+        else filter.value = 'All';
         if (d.newOnTop) items().unshift(it); else items().push(it);
         input.value = '';
         commit();
@@ -1353,6 +1404,18 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const count = el.querySelector('.w-count');
     type.mount(el.querySelector('.w-body'), w, {
       save, settings: getSettings, apps,
+      focusTask(text) {
+        const timer = () => getList().find(x => x.type === 'pomodoro' && !x.data.run?.running &&
+          !x.data.task && (!x.data.run || (x.data.run.phase === 'focus' && x.data.run.left === x.data.focus * 60)));
+        if (!timer()) add('pomodoro');
+        const target = timer();
+        if (!target) return;
+        target.data.task = text;
+        target.data.showTask = true;
+        target.data.run = {phase:'focus', left:(target.data.focus || 25)*60, running:false};
+        refresh(target);
+        mounted.get(target.id)?.querySelector('.pm-go')?.click();
+      },
       setCount: (t) => { count.textContent = t; },
       openSettings: () => openConnect(w), // empty states ('Choose cities' etc.) open Settings
       folderCap, folderCols, folderRows, fitFolder: (n) => fitFolder(w, n),

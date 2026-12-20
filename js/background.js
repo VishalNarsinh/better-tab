@@ -1,3 +1,4 @@
+import './reminders.js';
 import { reconcileAccess } from './access.js';
 chrome.permissions.onRemoved.addListener(() => reconcileAccess());
 chrome.runtime.onStartup.addListener(() => reconcileAccess());

@@ -201,7 +201,7 @@ export const extraWidgets = {
       ring.innerHTML = '<path class="pm-ring-track" pathLength="100"/><path class="pm-ring-line" pathLength="100"/>';
       if (d.ring !== false) card?.append(ring);
       function shapeRing() {
-        if (!card) return;
+        if (!card?.isConnected || !card.clientWidth || !card.clientHeight) return;
         const W = card.clientWidth, H = card.clientHeight;
         const r = Math.max(0, parseFloat(getComputedStyle(card).borderTopLeftRadius) - 3);
         const i = 3, x0 = i, y0 = i, x1 = W - i, y1 = H - i, mid = W / 2; // half the line's width, so it hugs the edge
