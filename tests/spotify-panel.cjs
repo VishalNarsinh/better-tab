@@ -19,6 +19,8 @@ if(u.hostname==='accounts.spotify.com')return r.fulfill({json:{access_token:'fak
 if(u.hostname==='open.spotify.com')return r.fulfill({body:'Mock embed'});
 if(u.hostname!=='api.spotify.com')return r.abort();
 calls.push([u.pathname,u.search,r.request().postData()]);
+if(u.pathname.endsWith('/library/contains'))return r.fulfill({json:[false]});
+if(u.pathname.endsWith('/me/library'))calls.at(-1)[3]=r.request().method();
 if(r.request().method()!=='GET')return r.fulfill({status:204});
 const track={uri:'spotify:track:abc123',name:'Lakeside',artists:[{name:'River'}],duration_ms:200000};
 if (u.pathname.endsWith('/me/playlists')) return r.fulfill({json:{items:[
@@ -63,6 +65,19 @@ assert.ok(!calls.some(c=>c[0]==='/api/get'));
 await p.click('.ly-switch');
 await p.waitForSelector('.ly-lines .current');
 assert.equal(await p.textContent('.ly-lines .current'),'Current line');
+await p.click('.sp-like');
+await p.waitForSelector('.sp-like[aria-pressed=true]');
+await p.click('.sp-like');
+await p.waitForSelector('.sp-like[aria-pressed=false]');
+assert.deepEqual(calls.filter(c=>c[0].endsWith('/me/library')).map(c=>c[3]),['PUT','DELETE']);
+await p.click('.sp-mute');
+await p.click('.sp-mute');
+await p.waitForTimeout(150);
+assert.ok(calls.some(c=>c[1].includes('volume_percent=0')));
+assert.ok(calls.some(c=>c[1].includes('volume_percent=60')));
+await p.click('[aria-label="Larger lyrics"]');
+await p.click('[aria-label="Center lyrics"]');
+assert.equal(await p.locator('.lyrics-large.lyrics-center').count(),1);
 await p.click('.sp-copy');
 assert.equal(await p.evaluate(()=>window.copied),'https://open.spotify.com/track/abc123');
 await p.click('.sp-expand');

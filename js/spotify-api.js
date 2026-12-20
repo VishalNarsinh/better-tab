@@ -1,6 +1,6 @@
 const authKey = 'music:oauth';
 const origins = ['https://accounts.spotify.com/*', 'https://api.spotify.com/*'];
-const scopes = 'user-read-playback-state user-modify-playback-state user-read-recently-played user-library-read playlist-read-private playlist-read-collaborative';
+const scopes = 'user-read-playback-state user-modify-playback-state user-read-recently-played user-library-read user-library-modify playlist-read-private playlist-read-collaborative';
 const encode = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/, '');
 const random = () => encode(crypto.getRandomValues(new Uint8Array(48)));
 export const redirect = () => chrome.identity.getRedirectURL('spotify');
@@ -52,6 +52,7 @@ export async function api(path, method='GET', body, retry=true) {
     body: JSON.stringify(body),
   });
   if (res.status === 401 && retry) return api(path,method,body,false);
+  if (res.status === 403 && path.startsWith('me/library?')) throw Error('Disconnect and reconnect Spotify to allow changes to Liked Songs.');
   if (res.status === 429) throw Error('Spotify rate limit. Retry in '+(res.headers.get('Retry-After') || 30)+' seconds.');
   if (path.startsWith('playlists/') && [403,404].includes(res.status)) throw Object.assign(Error('Playlist unavailable'), {status:res.status});
   if (res.status === 404) throw Error('Open Spotify on a device and refresh devices.');
