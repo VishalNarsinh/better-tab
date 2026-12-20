@@ -77,6 +77,8 @@ Choose **+ → Widgets → Countdown**. Enter an event and date, then select **S
 
 ### To-do
 
+New lists use Glass. Use Appearance to switch themes. The header shows daily completions and a ring for overall list progress. Wide lists have filter tabs and narrow lists use a dropdown. Use the + in the header to add tasks.
+
 Open **+ → Widgets → To-do**. Use **+** to add a task, then **•••** beside it to set priority, a category, due date, repeat schedule, reminder and subtasks. The checkbox outline indicates high (red), medium (orange) or low (blue) priority. Check off subtasks in task details and save. **Start Pomodoro** saves the task and starts an unused timer or adds one when space permits.
 
 **Today** includes overdue tasks. **Upcoming** contains future tasks. **Completed** shows retained tasks. The Remove setting discards finished tasks after completion. Undo is available briefly after checking or deleting a task. The daily count is per list. Drag tasks to reorder within the existing starred and completed groups.

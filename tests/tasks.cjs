@@ -52,12 +52,13 @@ const edge = await widget.locator('.sp-edge.s').boundingBox();
 await move(edge.x+40,edge.y+3,0,400);
 await p.waitForSelector('.type-todo.size-4x6');
 await widget.screenshot({path:'/tmp/todo.png'});
+assert.equal(await widget.locator('.task-tools nav').isVisible(),true);
 await p.click('.todo-check');
 await p.waitForTimeout(400);
 assert.equal(await p.locator('.todo-item').count(),2);
-await p.click('.task-tools button');
+await p.click('.task-undo');
 assert.equal(await p.locator('.todo-item').count(),1);
-await p.selectOption('.task-tools select','Today');
+await p.click('.task-tools button:text("Today")');
 await p.click('.task-details');
 await p.click('.task-sheet [value=focus]');
 await p.waitForSelector('.pm-go:text("Pause")');
@@ -75,6 +76,24 @@ const corner = await widget.locator('.sp-edge.sw').boundingBox();
 await move(corner.x+10,corner.y+8,95,-370);
 await p.waitForSelector('.type-todo.size-3x2');
 assert.equal(await p.textContent('.task-tag'),'Study');
+await widget.hover();
+await p.click('.todo-fab');
+for(const task of ['Schedule dentist appointment','Pick up groceries','Plan weekend trip']){
+  await p.fill('.todo-add input',task);
+  await p.press('.todo-add input','Enter');
+}
+await p.press('.todo-add input','Escape');
+await p.mouse.move(4,4);
+for (const [width,height] of [[175,175],[364,174],[380,530]]) {
+  await widget.evaluate((el,[w,h])=>{
+    el.style.width=w+'px'; el.style.height=h+'px'; el.style.left='20px';
+    el.querySelector('.todo-scroll').scrollTop=0;
+  },[width,height]);
+  await p.waitForTimeout(250);
+  await widget.screenshot({path:'/tmp/list'+width+'.png'});
+  assert.equal(await widget.locator('.task-tools select').isVisible(),width<320);
+  assert.ok(await widget.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+}
 assert.deepEqual(errors,[]);
 console.log('To-do passed');
 }finally{await b.close()}

@@ -98,16 +98,23 @@ export function decorate(row, task, open) {
   row.append(button);
   row.dataset.priority = task.priority || '';
   const text = row.querySelector('.todo-text');
+  const meta = document.createElement('span');
+  meta.className = 'task-meta';
+  text.append(meta);
   const add = (value, cls) => {
     const badge = document.createElement('small');
     badge.className = cls;
     badge.textContent = value;
-    text.append(badge);
+    meta.append(badge);
     return badge;
   };
   if (task.due) {
     const overdue = !task.done && task.due < dayKey();
-    add((overdue ? 'Overdue · ' : '') + (task.due === dayKey() ? 'Today' : task.due) + (task.repeat ? ' ↻' : ''), overdue ? 'late' : '');
+    const date = new Date(task.due+'T12:00');
+    const short = date.toLocaleDateString(undefined,{month:'short',day:'numeric',
+      year:date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'});
+    const due = add((task.due === dayKey() ? 'Today' : short) + (task.repeat ? ' ↻' : ''), overdue ? 'late' : '');
+    if (overdue) due.title = 'Overdue';
   }
   if (task.tag) {
     const hue = [...task.tag].reduce((h,c) => (h*31+c.charCodeAt(0))%360,0);
@@ -120,5 +127,8 @@ export function decorate(row, task, open) {
     meter.value = done;
     add(done + '/' + meter.max,'').append(meter);
   }
-  if (task.reminder && !task.done) add('⏰','').title = new Date(task.reminder).toLocaleString();
+  if (task.reminder && !task.done) {
+    const time = new Date(task.reminder);
+    add(time.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),'').title = time.toLocaleString();
+  }
 }

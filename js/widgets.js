@@ -131,12 +131,16 @@ export const WIDGET_TYPES = {
       const plus = document.createElement('button');
       plus.type = 'button';
       plus.className = 'todo-fab';
-      widget.append(plus);
+      const head = widget.querySelector('.w-head');
+      const summary = document.createElement('span');
+      summary.className = 'task-summary';
+      head.append(summary, plus);
       body.innerHTML = `
-        <div class="task-tools"><select aria-label="Task view"><option>All</option><option>Today</option><option>Upcoming</option><option>Completed</option></select><span></span><button hidden>Undo</button></div>
+        <div class="task-tools"><select aria-label="Task view"><option>All</option><option>Today</option><option>Upcoming</option><option>Completed</option></select><nav aria-label="Task views"></nav></div>
         <div class="todo-progress" hidden><span></span></div>
         <div class="todo-scroll">
           <ul class="todo-list"></ul>
+          <button class="task-empty" type="button"></button>
           <form class="todo-add" hidden><input type="text" placeholder="New task" maxlength="120" aria-label="New task"></form>
         </div>`;
       const scroller = body.querySelector('.todo-scroll');
@@ -154,7 +158,21 @@ export const WIDGET_TYPES = {
           draw();
         }
       }, 30000);
-      const filter = body.querySelector('.task-tools select'), undo = body.querySelector('.task-tools button');
+      const filter = body.querySelector('.task-tools select');
+      const empty = body.querySelector('.task-empty');
+      empty.onclick = () => plus.click();
+      const undo = document.createElement('button');
+      undo.className = 'task-undo';
+      undo.hidden = true;
+      undo.textContent = 'Undo';
+      head.insertBefore(undo, plus);
+      const tabs = body.querySelector('.task-tools nav');
+      for (const option of filter.options) {
+        const tab = document.createElement('button');
+        tab.textContent = option.value;
+        tab.onclick = () => { filter.value = option.value; draw(); };
+        tabs.append(tab);
+      }
       filter.onchange = () => draw();
       let timeout;
       function offerUndo(action) {
@@ -205,7 +223,8 @@ export const WIDGET_TYPES = {
       }
 
       function draw() {
-        body.querySelector('.task-tools span').textContent = (d.daily?.date === dayKey() ? d.daily.count : 0) + ' done today';
+        for (const tab of tabs.children) tab.ariaPressed = String(tab.textContent === filter.value);
+        summary.textContent = (d.daily?.date === dayKey() ? d.daily.count : 0) + ' done today';
         list.innerHTML = '';
         const shown = visible();
         for (const it of shown) {
@@ -266,28 +285,16 @@ export const WIDGET_TYPES = {
         const total = items().length, done = items().filter((x) => x.done).length;
         api.setCount(!d.count || !total ? '' : done === total ? 'All done' : `${total - done} left`);
         list.hidden = !shown.length;
+        empty.hidden = !!shown.length;
+        empty.textContent = !total ? '+  Add your first task' : ({
+          Today:'Nothing due today', Upcoming:'No upcoming tasks', Completed:'No completed tasks'
+        }[filter.value] || '+  Add a task');
+        summary.style.setProperty('--done', total ? (100*done/total)+'%' : '0%');
+        summary.title = done + ' of ' + total + ' complete';
         widget.classList.toggle('todo-empty', !total);
         progress.hidden = !d.progress || !total;
         progress.firstElementChild.style.width = total ? `${(done / total) * 100}%` : '0';
-        requestAnimationFrame(fit);
       }
-
-      // When the tasks don't fit, the list scrolls and stops halfway through a row, so it's
-      // clear there's more. The space after the last row keeps it clear of the corner button.
-      function fit() {
-        const top = scroller.scrollTop;
-        scroller.classList.remove('scrolls');
-        scroller.style.height = '';
-        const content = list.offsetHeight + (form.hidden ? 0 : form.offsetHeight + 4);
-        const avail = scroller.clientHeight;
-        const row = list.firstElementChild?.offsetHeight;
-        if (content > avail + 1 && row) {
-          scroller.classList.add('scrolls');
-          scroller.style.height = (Math.max(1, Math.floor((avail - row / 2) / row)) + 0.5) * row + 'px';
-        }
-        scroller.scrollTop = top;
-      }
-      new ResizeObserver(() => fit()).observe(body);
 
       function setAdding(on) {
         form.hidden = !on;
@@ -295,7 +302,6 @@ export const WIDGET_TYPES = {
         plus.innerHTML = on ? TICK : PLUS;
         plus.title = on ? 'Save task' : 'Add a task';
         plus.setAttribute('aria-label', plus.title);
-        fit();
       }
       setAdding(false);
 
@@ -2358,6 +2364,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const w = { id: 'w_' + uid(), type, dock: 'free', sz: 2, data: spec.create() };
     if (spec.size) w.size = spec.size;
     if (type === 'spotify') w.bg = 'own';
+    if (type === 'todo') w.bg = 'glass';
     if (spec.hideName) w.showName = false;
     applySize(w);
     if (usedCells(list) + cellCount(w) > capacity()) return showNoRoom(FULL_TEXT);

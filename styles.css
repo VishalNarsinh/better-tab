@@ -1752,8 +1752,6 @@ dialog.settings .s-custom:has(.s-select) { display: flex !important; align-items
   margin-right: -11px; padding-right: 6px;
   scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.22) transparent;
 }
-.todo-scroll.scrolls { flex: none; }
-.todo-scroll.scrolls::after { content: ''; display: block; height: 38px; } /* clear of the corner button */
 .todo-widget .todo-list { flex: none; overflow: visible; margin: 0; }
 .todo-add input { min-width: 0; width: 100%; }
 .widget.todo-widget.adding .todo-fab { opacity: 1; transform: none; background: #0a84ff; color: #fff; box-shadow: 0 4px 12px rgba(10,132,255,.35); }
@@ -1772,7 +1770,7 @@ dialog.settings .s-custom:has(.s-select) { display: flex !important; align-items
   mask-image: linear-gradient(to left, transparent 0, transparent 48px, #000 64px);
 }
 /* a starred task always shows its star, so it keeps room for it */
-.todo-widget .todo-item:has(.todo-star[aria-pressed="true"]) .todo-text { padding-right: 48px; }
+.todo-widget .todo-item:has(.todo-star[aria-pressed="true"]) .todo-text { padding-right: 38px; }
 /* to-do's own theme: white */
 .widget.type-todo.theme-own {
   background: #fff; color: #1d1d1f; border-color: rgba(0,0,0,.06);
@@ -3198,10 +3196,6 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .task-tools select,.task-tools button,.task-details { font:inherit; color:inherit; border:0; background:transparent; cursor:pointer; }
 .task-tools select { background:#8882; padding:4px; border-radius:8px; }
 .task-tools option { background:white; color:#222; }
-.task-tools span { opacity:.7; }
-.task-tools:has(button:not([hidden])) span { display:none; }
-.task-tools button { font-weight:700; color:#509fff; }
-.size-2x2 .task-tools span,.size-2x4 .task-tools span { font-size:10px; }
 .todo-widget .task-details { font-size:10px; padding:5px 0; opacity:.72; }
 .todo-widget .todo-del { right:22px; }
 .todo-widget .todo-star { right:46px; }
@@ -3213,7 +3207,6 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .todo-text small.late { color:#ed5555; }
 .task-tag { padding:1px 6px; border-radius:8px; }
 .todo-text progress { width:34px; height:6px; margin-left:5px; accent-color:#37b184; }
-.todo-widget .todo-scroll.scrolls { max-height:100%; flex:1; }
 .task-sheet { color-scheme:dark; }
 .task-fields { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
 .task-fields label { min-width:0; }
@@ -3235,3 +3228,82 @@ body:not(.clock-mini) .time :is(#clock,#dateText) {
   pointer-events:auto; cursor:grab; touch-action:none; user-select:none;
 }
 body:not(.clock-mini) .time.moving :is(#clock,#dateText) { cursor:grabbing; }
+
+/* To-do adapts to its own card, including intermediate drag sizes. */
+.widget.todo-widget {
+  container:tasks / size;
+  --task-wash:#ffffff13; --task-rule:#ffffff1a; --task-active:#fff;
+  --task-ink:#17212a; --task-green:#72e3b3; --task-late:#ffaaa0;
+}
+.widget.todo-widget.theme-own {
+  --task-wash:#101c3010; --task-rule:#101c3014; --task-active:#202631;
+  --task-ink:white; --task-green:#188661; --task-late:#c53b32;
+}
+.todo-widget .w-head { padding:14px 16px 10px; gap:9px; }
+.todo-widget .w-icon { display:block; }
+.todo-widget .w-name { font-size:17px; min-width:0; text-overflow:ellipsis; }
+.todo-widget .w-count { flex:none; }
+.todo-widget .w-count:empty { display:none; }
+.widget.todo-widget .todo-fab {
+  position:static; opacity:1; transform:none; flex:none; width:27px; height:27px;
+  background:var(--task-active); color:var(--task-ink); box-shadow:none;
+}
+.todo-widget .todo-fab svg { width:18px; height:18px; }
+.todo-widget .task-summary,.task-undo {
+  margin-left:auto; display:flex; align-items:center; gap:6px; white-space:nowrap;
+  font-size:11px; font-weight:550;
+}
+.task-summary::before {
+  content:''; width:15px; height:15px; border-radius:50%;
+  background:conic-gradient(var(--task-green) var(--done),var(--task-wash) 0);
+  mask:radial-gradient(circle,transparent 42%,black 47%);
+}
+.task-undo { background:var(--task-wash); color:inherit; border:0; border-radius:16px; padding:5px 12px; cursor:pointer; }
+.task-undo[hidden],.todo-widget:has(.task-undo:not([hidden])) .task-summary { display:none; }
+.todo-widget .task-tools { margin:0 0 6px; }
+.task-tools nav { flex:1; display:flex; background:var(--task-wash); padding:3px; border-radius:20px; }
+.task-tools nav button { color:inherit; flex:1; padding:6px 5px; font-size:11px; font-weight:600; border-radius:18px; }
+.task-tools nav button:hover,.task-details:hover { background:var(--task-wash); }
+.task-tools nav button[aria-pressed=true] { background:var(--task-active); color:var(--task-ink); }
+.task-tools select { display:none; }
+.todo-widget .todo-scroll { display:flex; flex-direction:column; margin-right:-8px; padding-right:8px; }
+.todo-widget .task-empty {
+  margin:auto; background:none; border:0; font:550 13px Inter,sans-serif; color:inherit; opacity:.75; cursor:pointer;
+}
+.todo-widget.adding .task-empty { display:none; }
+.todo-widget .todo-item { padding:12px 3px; gap:10px; }
+.todo-widget .todo-item+.todo-item { border-top:1px solid var(--task-rule); border-radius:0; }
+.todo-widget .todo-text { font-size:14px; font-weight:550; white-space:normal; overflow-wrap:anywhere; }
+.todo-widget .todo-check { border-radius:50%; width:18px; height:18px; }
+.todo-widget .task-meta:not(:empty) { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:5px; }
+.todo-widget .todo-item .todo-star,.todo-widget .todo-item .todo-del { top:calc(50% - 12px); }
+.todo-widget .task-meta small { margin:0; font-weight:550; font-size:11px; overflow-wrap:anywhere; max-width:100%; }
+.todo-widget .task-meta .late { color:var(--task-late); }
+.task-meta .late::before { content:'● '; font-size:8px; vertical-align:2px; }
+.todo-widget .task-meta progress { appearance:none; vertical-align:middle; }
+.task-meta progress::-webkit-progress-bar { background:var(--task-wash); border-radius:6px; }
+.task-meta progress::-webkit-progress-value { background:var(--task-green); border-radius:6px; }
+.todo-widget .task-details { padding:6px 4px; border-radius:10px; letter-spacing:1px; }
+.todo-widget .todo-add { flex:none; }
+@container tasks (width < 320px) {
+  .todo-widget .w-icon,.task-tools nav { display:none; }
+  .task-tools select { display:block; background:var(--task-wash); border-radius:14px; width:100%; padding:5px 8px; }
+  .todo-widget .w-head { padding:10px 12px 6px; gap:5px; }
+  .todo-widget .todo-item { gap:6px; padding:8px 0; }
+  .todo-widget .todo-text { font-size:13px; }
+  .todo-widget .task-meta small { font-size:10px; }
+}
+@container tasks (width < 235px) {
+  .todo-widget .task-summary { font-size:0; gap:0; }
+  .todo-widget .w-count { font-size:10px; }
+  .todo-widget .w-body { padding:0 10px 8px; }
+}
+@container tasks (height < 210px) {
+  .todo-widget .w-head { padding-top:9px; padding-bottom:6px; }
+  .todo-widget .todo-item { padding-block:7px; }
+  .todo-widget .task-tools { margin-bottom:2px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .todo-widget button { transition:background-color .18s,color .18s,opacity .18s; }
+  .todo-widget .todo-item.done .todo-check { animation:pop .23s var(--ease); }
+}
