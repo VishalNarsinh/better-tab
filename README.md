@@ -98,3 +98,12 @@ Add both widgets in grid mode. Right-click either → **Appearance → Spotify l
 In To-do, enter a task such as `Gym tomorrow at 6pm`. English date suffixes include today, tomorrow, weekday names and YYYY-MM-DD. Due times use local time. Set **Notify me** separately for a desktop reminder. Use **•••** to edit inside the card, or expand the subtask count to check steps directly. Swipe right from the check circle to finish a task. Drag the text to reorder. Daily progress counts today's completions against those completions plus unfinished overdue, due-today and unscheduled tasks.
 
 In Spotify Library, open a playlist and type a track or artist name to search successive pages. Results keep the original playlist positions. Queue supports filtering, refresh and skipping the current song on the connected device. Spotify controls which playlists and queued tracks are available.
+
+### Landscape photography
+
+The following built-in photographs are packaged locally. Each was resized and JPEG-compressed for display and thumbnails. Separate foreground masks provide the clock effect. The individual photo licenses below apply to these assets.
+
+- **Vestrahorn** — [Vestrahorn at sunset (3-41 pm)](https://commons.wikimedia.org/wiki/File:Vestrahorn_at_sunset_(3-41_pm)_-_Flickr_-_G%C3%A9rard_Cachon.jpg) by Gérard Cachon, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
+- **Moraine Lake** — [Moraine Lake](https://commons.wikimedia.org/wiki/File:Moraine_Lake_-_36964910112.jpg) by Andrea Belvedere, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
+- **Aurora** — [Aurora borealis over Eielson Air Force Base, Alaska](https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base%2C_Alaska.jpg) by Senior Airman Joshua Strang, U.S. Air Force, public domain in the United States.
+- **Kirkjufell** — [Kirkjufell in Iceland](https://commons.wikimedia.org/wiki/File:Kirkjufell_in_Iceland.jpg) by Anjali Kiggal. The photo and its resized versions and mask are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

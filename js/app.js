@@ -1894,6 +1894,10 @@ function renderModeList() {
 // Built-in wallpapers. fg: a cut-out picture drawn over the clock; mask: the same photo again,
 // cut to the mask's shape (white = in front of the clock).
 const BUILTINS = {
+  falls: {"name":"Kirkjufell","bg":"assets/wallpaper-falls.jpg","mask":"assets/wallpaper-falls-mask.svg","thumb":"assets/wallpaper-falls-thumb.jpg","clockTop":15,"clockFade":15,"author":"Anjali Kiggal"},
+  aurora: {"name":"Aurora","bg":"assets/wallpaper-aurora.jpg","mask":"assets/wallpaper-aurora-mask.svg","thumb":"assets/wallpaper-aurora-thumb.jpg","clockTop":20,"clockFade":10,"author":"Joshua Strang, U.S. Air Force"},
+  moraine: {"name":"Moraine Lake","bg":"assets/wallpaper-moraine.jpg","mask":"assets/wallpaper-moraine-mask.svg","thumb":"assets/wallpaper-moraine-thumb.jpg","clockTop":19,"clockFade":15,"author":"Andrea Belvedere"},
+  horn: {"name":"Vestrahorn","bg":"assets/wallpaper-horn.jpg","mask":"assets/wallpaper-horn-mask.svg","thumb":"assets/wallpaper-horn-thumb.jpg","clockTop":17,"clockFade":15,"author":"Gérard Cachon"},
   builtin: { name: 'Mountains', bg: 'assets/wallpaper.jpg', fg: 'assets/wallpaper-fg.webp', thumb: 'assets/wallpaper-thumb.jpg' },
   dusk: { name: 'Dusk', bg: 'assets/wallpaper-dusk.jpg', fg: 'assets/wallpaper-dusk-fg.webp', thumb: 'assets/wallpaper-dusk-thumb.jpg', clockTop: 20, clockFade: 30 },
   glen: { name: 'Glen', bg: 'assets/wallpaper-glen.jpg', fg: 'assets/wallpaper-glen-fg.webp', thumb: 'assets/wallpaper-glen-thumb.jpg', clockTop: 13.5, clockFade: 20 },
@@ -2238,7 +2242,7 @@ async function renderWallGrid() {
   thumbUrls.forEach(URL.revokeObjectURL); thumbUrls = [];
   let mine = [];
   try { mine = await listWallpapers(); } catch { /* storage unavailable */ }
-  const items = [...['dusk', 'glen', 'mist', 'builtin'].map((id) => ({ id, name: BUILTINS[id].name, thumb: BUILTINS[id].thumb })),
+  const items = [...['dusk', 'glen', 'mist', 'builtin', 'horn', 'moraine', 'aurora', 'falls'].map((id) => ({ id, name: BUILTINS[id].name, thumb: BUILTINS[id].thumb })),
     ...mine.map((w) => { const u = URL.createObjectURL(w.thumb); thumbUrls.push(u); return { id: w.id, name: w.name, thumb: u, mine: true, clockFade: w.clockFade }; })];
   grid.innerHTML = '';
   for (const it of items) {
@@ -2247,7 +2251,8 @@ async function renderWallGrid() {
     b.className = 'wall-item';
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String((profile().wallpaper || 'builtin') === it.id));
-    b.title = it.name;
+    const author = BUILTINS[it.id]?.author;
+    b.title = author ? it.name + " · Photo by " + author : it.name;
     const im = document.createElement('img'); im.src = it.thumb; im.alt = '';
     const nm = document.createElement('span'); nm.className = 'wi-name'; nm.textContent = it.name;
     b.append(im, nm);
