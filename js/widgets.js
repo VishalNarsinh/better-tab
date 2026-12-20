@@ -1181,7 +1181,8 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       const r = el.getBoundingClientRect();
       const fadeL = view.maxX > 0 && scrollX > 0 && r.left < FADE;
       const fadeR = view.maxX > 0 && scrollX < view.maxX && r.right > innerWidth - FADE;
-      const fadeB = !el.matches(".type-spotify.size-4x6") && r.bottom > view.bottom + 1;
+      // Both tall players already account for the controls directly beneath them.
+      const fadeB = !el.matches(".type-spotify:is(.size-4x5,.size-4x6)") && r.bottom > view.bottom + 1;
       if (!fadeL && !fadeR && !fadeB) { el.style.maskImage = el.style.webkitMaskImage = ''; continue; }
       // The mask reaches PAD px past the widget on every side, so its shadow isn't cut away.
       const PAD = 70, ox = r.left - PAD, oy = r.top - PAD;

@@ -54,6 +54,18 @@ await resize('6×4');
 const tall = await widget.boundingBox();
 assert.ok(Math.abs(square.width - tall.width) < 1 && Math.abs(square.x - tall.x) < 1 && tall.height > square.height, JSON.stringify({square,tall}));
 await checkTall();
+async function checkBottom() {
+  const result = await widget.evaluate(el => ({
+    mask: getComputedStyle(el).maskImage,
+    bottom: el.getBoundingClientRect().bottom,
+    lyricsBottom: el.querySelector('.sp-lyrics').getBoundingClientRect().bottom,
+  }));
+  assert.equal(result.mask, 'none', JSON.stringify(result));
+  assert.ok(result.lyricsBottom <= result.bottom + 1);
+}
+await checkBottom();
+await resize('5×4');
+await checkBottom();
 await resize('4×4');
 const grip = await widget.locator('.sp-edge.s').boundingBox();
 const step = (tall.height - square.height) / 2;
@@ -94,6 +106,11 @@ for (const side of ['right','left']) {
   await p.waitForTimeout(600);
   await checkTall();
   const box = await widget.boundingBox();
+  await checkBottom();
+  await resize('5×4');
+  await checkBottom();
+  await resize('6×4');
+  await checkBottom();
   console.log(side, box);
   assert.ok((side === 'right' ? 1920 - box.x - box.width : box.x) < 70);
   assert.ok(Math.abs(box.y + box.height - 886) < 1);
